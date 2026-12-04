@@ -6,20 +6,20 @@ import argparse
 import csv
 from pathlib import Path
 
-_CATEGORY_SPECIES = {
+CATEGORY_SPECIES = {
     "example_pass_ecoli": "E. coli",
     "example_pass_general_fail_species_kp": "K. pneumoniae",
     "example_fail_read_qc": "Salmonella",
 }
 
-_RMLST_MISMATCHES = {
+RMLST_MISMATCHES = {
     "example_warn_review": "Cronobacter sakazakii",
     "example_fail_assembly": "Cronobacter sakazakii",
 }
 
-_RMLST_MISSING = {"test_fail_adapter"}
+RMLST_MISSING = {"test_fail_adapter"}
 
-_SOURCE_TO_NEW = {
+SOURCE_TO_NEW = {
     "Quast_Total_Length": "bin_length_at_1x",
     "Quast_GC_Pct": "GC",
     "Average_Coverage": "coverage_x",
@@ -36,7 +36,7 @@ _SOURCE_TO_NEW = {
 
 
 # Read the canonical column order without reading any real export rows.
-def _read_columns(path: Path) -> list[str]:
+def read_columns(path: Path) -> list[str]:
     columns = [line.strip() for line in path.read_text(encoding="utf-8").splitlines()]
     columns = [column for column in columns if column]
     if len(columns) != len(set(columns)):
@@ -47,7 +47,7 @@ def _read_columns(path: Path) -> list[str]:
 
 
 # Read the old synthetic rows and validate the join key and lab groups.
-def _read_source_rows(path: Path) -> list[dict[str, str]]:
+def read_source_rows(path: Path) -> list[dict[str, str]]:
     with path.open(newline="", encoding="utf-8") as source_file:
         reader = csv.DictReader(source_file, delimiter="\t")
         if reader.fieldnames is None:
@@ -67,18 +67,18 @@ def _read_source_rows(path: Path) -> list[dict[str, str]]:
 
 
 # Build one new-schema row while preserving the old synthetic metrics.
-def _build_row(source_row: dict[str, str], columns: list[str]) -> dict[str, str]:
+def build_row(source_row: dict[str, str], columns: list[str]) -> dict[str, str]:
     sample_name = source_row["sample_name"]
-    species = _CATEGORY_SPECIES.get(sample_name, source_row["species"])
-    if sample_name in _RMLST_MISSING:
+    species = CATEGORY_SPECIES.get(sample_name, source_row["species"])
+    if sample_name in RMLST_MISSING:
         rmlst_match = ""
-    elif sample_name in _RMLST_MISMATCHES:
-        rmlst_match = _RMLST_MISMATCHES[sample_name]
+    elif sample_name in RMLST_MISMATCHES:
+        rmlst_match = RMLST_MISMATCHES[sample_name]
     else:
         rmlst_match = source_row["species"]
 
     row = {column: "" for column in columns}
-    for column, source_column in _SOURCE_TO_NEW.items():
+    for column, source_column in SOURCE_TO_NEW.items():
         row[column] = source_row.get(source_column, "")
 
     row["sample_name"] = sample_name
@@ -99,10 +99,10 @@ def _build_row(source_row: dict[str, str], columns: list[str]) -> dict[str, str]
 
 # Generate a deterministic tab-separated new-schema fixture.
 def generate_fixture(source: Path, columns_file: Path, output: Path) -> None:
-    columns = _read_columns(columns_file)
-    source_rows = _read_source_rows(source)
+    columns = read_columns(columns_file)
+    source_rows = read_source_rows(source)
     output.parent.mkdir(parents=True, exist_ok=True)
-    rows = [_build_row(source_row, columns) for source_row in source_rows]
+    rows = [build_row(source_row, columns) for source_row in source_rows]
 
     with output.open("w", newline="", encoding="utf-8") as output_file:
         writer = csv.DictWriter(

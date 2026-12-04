@@ -38,7 +38,7 @@
 - Basic Information now keeps the existing provided `species` row and adds a
   compact **detected species** row directly beneath it.
 - The provided/category value is resolved through the existing
-  `_get_species_field()` mapping behavior. The detected value is resolved from
+  `get_species_field()` mapping behavior. The detected value is resolved from
   the configured detected field, currently `rMLST_match`.
 - Direct matches are green after trimming whitespace and case-folding.
   Explicitly configured biological aliases are also accepted; no fuzzy,
@@ -308,11 +308,11 @@ Stay within this repository and do not connect to any server.
 
 ### 4. Add the detected-species indicator
 
-- Reuse `_get_species_field()` for the provided/category species so QC and
+- Reuse `get_species_field()` for the provided/category species so QC and
   Sample Details continue to agree about the source field.
 - Resolve the detected field from the mapping metadata, with `rMLST_match` as
   the current default when no more specific detected-species label is present.
-- Pass the resolved detected field into `_render_single_sample_details()`.
+- Pass the resolved detected field into `render_single_sample_details()`.
 - Render the row immediately below the provided `species` row using the
   existing Streamlit `st.markdown()` pattern already used for QC action
   coloring.

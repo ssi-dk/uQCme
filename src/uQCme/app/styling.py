@@ -31,7 +31,7 @@ class SpeciesSupportStyling:
             ),
             rule_species=supported_species,
         )
-        self._supported_species = {
+        self.supported_species = {
             normalize_species(self.resolver.resolve(value))
             for value in supported_species
             if normalize_species(value) not in (None, "all")
@@ -46,7 +46,7 @@ class SpeciesSupportStyling:
             return MISSING_SPECIES
 
         normalized_value = normalize_species(self.resolver.resolve(value))
-        if normalized_value in self._supported_species:
+        if normalized_value in self.supported_species:
             return SUPPORTED_SPECIES
         return UNSUPPORTED_SPECIES
 
@@ -74,13 +74,13 @@ class SpeciesSupportStyling:
                 f"{self.config.unsupported_species_color_dark});"
             )
 
-        red, green, blue = _hex_to_rgb(self.config.missing_species_color)
+        red, green, blue = hex_to_rgb(self.config.missing_species_color)
         opacity = self.config.missing_species_opacity
         return f"background-color: rgba({red}, {green}, {blue}, {opacity});"
 
 
 # Convert validated six-digit hex colors for translucent missing-cell styling.
-def _hex_to_rgb(color: str) -> tuple[int, int, int]:
+def hex_to_rgb(color: str) -> tuple[int, int, int]:
     return (
         int(color[1:3], 16),
         int(color[3:5], 16),

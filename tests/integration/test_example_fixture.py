@@ -17,7 +17,7 @@ COLUMNS_PATH = REPOSITORY_ROOT / "tests/fixtures/new_schema_columns.txt"
 GENERATOR_PATH = REPOSITORY_ROOT / "tests/fixtures/generate_new_schema_fixture.py"
 
 
-def _manifest_columns() -> list[str]:
+def manifest_columns() -> list[str]:
     return [
         line.strip()
         for line in COLUMNS_PATH.read_text(encoding="utf-8").splitlines()
@@ -33,7 +33,7 @@ def test_new_schema_fixture_matches_public_manifest_and_legacy_samples():
         REPOSITORY_ROOT / "tests/uQCme_example_run_data.tsv", sep="\t"
     )
 
-    assert list(new_data.columns) == _manifest_columns()
+    assert list(new_data.columns) == manifest_columns()
     assert len(new_data) == len(old_data)
     assert new_data["sample_name"].tolist() == old_data["sample_name"].tolist()
     assert "rMLST_match" not in legacy_output.columns

@@ -54,6 +54,10 @@ This project is managed by Pixi.
 - When committing, keep the header under 60 characters and body lines at no
   more than 80 characters.
 - Document functions and classes with comments above, not docstrings.
+- Do not give names a leading underscore (e.g. `_apply_filters`), not even
+  for helpers, constants or attributes. Only the CLI and web service are
+  public API; all Python code is internal, so a leading underscore carries no
+  meaning here. Dunder names required by Python are exempt.
 
 Distinguish unvalidated data at the boundary, such as files loaded from YAML,
 from validated domain objects. The former should subclass Pydantic's

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.support.dashboard import _bare_dashboard
+from tests.support.dashboard import bare_dashboard
 from uQCme import __version__
 from uQCme.core.config import RawDataInput
 from uQCme.core.identity import configuration_identity, identity_label, runtime_identity
@@ -12,7 +12,7 @@ from uQCme.core.identity import configuration_identity, identity_label, runtime_
 
 # Identity must detect relevant changes without depending on API secrets or data locations.
 def test_identity_projection_is_stable_private_and_changes_with_settings(tmp_path):
-    dashboard = _bare_dashboard()
+    dashboard = bare_dashboard()
     config = dashboard.config
     for key in ("mapping", "qc_rules", "qc_tests"):
         path = tmp_path / key
@@ -39,7 +39,7 @@ def test_identity_projection_is_stable_private_and_changes_with_settings(tmp_pat
 
 # A stale payload version must not masquerade as the installed application version.
 def test_identity_uses_package_version_and_validates_sidecar(tmp_path):
-    config = _bare_dashboard().config
+    config = bare_dashboard().config
     config.version = "obsolete"
     config_path = tmp_path / "config/config.yaml"
     config_path.parent.mkdir()
@@ -66,13 +66,13 @@ def test_identity_uses_package_version_and_validates_sidecar(tmp_path):
 
 # Safe diagnostics have an explicit switch independent of the raw API debug feature.
 def test_dashboard_safe_diagnostics_switch(streamlit_stub, monkeypatch):
-    dashboard = _bare_dashboard()
-    dashboard._render_identity()
+    dashboard = bare_dashboard()
+    dashboard.render_identity()
     assert not streamlit_stub.json_calls
     streamlit_stub.query_params["diagnostics"] = "1"
-    dashboard._render_identity()
+    dashboard.render_identity()
     assert streamlit_stub.json_calls[-1]["software"]["version"] == __version__
-    assert not dashboard._is_api_debug_enabled()
+    assert not dashboard.is_api_debug_enabled()
 
 
 # Manual inspection commands must exit before loading data or launching Streamlit.

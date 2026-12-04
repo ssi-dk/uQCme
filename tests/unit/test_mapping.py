@@ -20,7 +20,7 @@ BUNDLED_MAPPINGS = [
 
 
 # Build a mapping with one section from field definitions.
-def _section(**fields):
+def section(**fields):
     return {"Sections": {"Basic": fields}}
 
 
@@ -87,7 +87,7 @@ def test_empty_and_null_sections_use_defaults():
 
 def test_report_description_wins_over_qc_description():
     mapping = parse_mapping(
-        _section(
+        section(
             Depth={
                 "data": {"mapping": "depth"},
                 "QC": {"description": "qc"},
@@ -113,10 +113,10 @@ def test_qc_overrides(software, expected):
     "content",
     [
         {"Sectons": {}},
-        _section(Depth={"data": {"maping": "depth"}}),
-        _section(Depth={"data": {"mapping": "depth"}, "report": {"fliter": True}}),
-        _section(Depth={"data": {"mapping": "depth"}, "report": {"filter": "yes"}}),
-        _section(Depth={"data": {"mapping": 3}}),
+        section(Depth={"data": {"maping": "depth"}}),
+        section(Depth={"data": {"mapping": "depth"}, "report": {"fliter": True}}),
+        section(Depth={"data": {"mapping": "depth"}, "report": {"filter": "yes"}}),
+        section(Depth={"data": {"mapping": 3}}),
         {"SpeciesAliases": {"Species A": "A"}},
         {"QC_overrides": {"softwares": ["quast"]}},
     ],
@@ -129,26 +129,26 @@ def test_unknown_keys_and_wrong_types_are_rejected(content):
 @pytest.mark.parametrize(
     ("content", "message"),
     [
-        (_section(Depth={"data": {"mapping": " "}}), "data.mapping must not be empty"),
-        (_section(Depth={"QC": {"mapping": [""]}}), "QC.mapping names"),
-        (_section(Species={"report": {"species": True}}), "needs data.mapping"),
-        (_section(Sample={"report": {"id": True}}), "needs data.mapping"),
+        (section(Depth={"data": {"mapping": " "}}), "data.mapping must not be empty"),
+        (section(Depth={"QC": {"mapping": [""]}}), "QC.mapping names"),
+        (section(Species={"report": {"species": True}}), "needs data.mapping"),
+        (section(Sample={"report": {"id": True}}), "needs data.mapping"),
         (
-            _section(
+            section(
                 A={"data": {"mapping": "a"}, "report": {"id": True}},
                 B={"data": {"mapping": "b"}, "report": {"id": True}},
             ),
             "Only one mapping field may set report.id; found Basic.A, Basic.B",
         ),
         (
-            _section(
+            section(
                 A={"data": {"mapping": "a"}, "report": {"species": True}},
                 B={"data": {"mapping": "b"}, "report": {"species": True}},
             ),
             "report.species",
         ),
         (
-            _section(
+            section(
                 A={"data": {"mapping": "a"}, "QC": {"mapping": "Depth"}},
                 B={"data": {"mapping": "b"}, "QC": {"mapping": ["Depth"]}},
             ),

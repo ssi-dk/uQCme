@@ -34,7 +34,7 @@ class QualityMetricCatalogEntry:
 
 
 # Coerce a column to numeric values, returning NaN for non-numeric data.
-def _to_numeric_values(values: pd.Series) -> pd.Series:
+def to_numeric_values(values: pd.Series) -> pd.Series:
     try:
         return pd.to_numeric(values, errors="coerce")
     except (ValueError, TypeError):
@@ -42,16 +42,16 @@ def _to_numeric_values(values: pd.Series) -> pd.Series:
 
 
 # Return a plot copy where selected metric columns are numeric.
-def _coerce_metric_columns(data: pd.DataFrame, metrics: Iterable[str]) -> pd.DataFrame:
+def coerce_metric_columns(data: pd.DataFrame, metrics: Iterable[str]) -> pd.DataFrame:
     plot_data = data.copy()
     for metric in metrics:
         if metric in plot_data.columns:
-            plot_data[metric] = _to_numeric_values(plot_data[metric])
+            plot_data[metric] = to_numeric_values(plot_data[metric])
     return plot_data
 
 
 # Return ordered, non-empty string values.
-def _unique_text_values(values: Iterable[Any]) -> tuple[str, ...]:
+def unique_text_values(values: Iterable[Any]) -> tuple[str, ...]:
     seen = set()
     unique_values = []
     for value in values:
@@ -66,7 +66,7 @@ def _unique_text_values(values: Iterable[Any]) -> tuple[str, ...]:
 
 
 # Return value availability, plottability, and non-plottable reason.
-def _metric_column_status(
+def metric_column_status(
     data: pd.DataFrame, data_column: str
 ) -> tuple[bool, bool, str]:
     if data_column not in data.columns:
@@ -81,7 +81,7 @@ def _metric_column_status(
     if not text_values.astype(bool).any():
         return False, False, "all values empty"
 
-    numeric_values = _to_numeric_values(values)
+    numeric_values = to_numeric_values(values)
     if numeric_values.notna().any():
         return True, True, ""
 
@@ -89,7 +89,7 @@ def _metric_column_status(
 
 
 # Extract mapping metadata used to define quality metrics.
-def _mapping_metric_metadata(mapping: MappingConfig) -> dict:
+def mapping_metric_metadata(mapping: MappingConfig) -> dict:
     metadata = {
         "by_data": {},
         "by_qc": {},
@@ -128,7 +128,7 @@ def _mapping_metric_metadata(mapping: MappingConfig) -> dict:
 
 
 # Return a stable catalog key for a data column.
-def _metric_key(data_column: str) -> str:
+def metric_key(data_column: str) -> str:
     return data_column
 
 
@@ -138,7 +138,7 @@ def build_quality_metric_catalog(
     mapping: MappingConfig = EMPTY_MAPPING,
     qc_rules: pd.DataFrame | None = None,
 ) -> list[QualityMetricCatalogEntry]:
-    mapping_metadata = _mapping_metric_metadata(mapping)
+    mapping_metadata = mapping_metric_metadata(mapping)
     catalog_records: dict[str, dict[str, Any]] = {}
 
     def add_metric(
@@ -148,7 +148,7 @@ def build_quality_metric_catalog(
             rule_field and rule_field in mapping_metadata["excluded_qc"]
         ):
             return
-        key = _metric_key(data_column)
+        key = metric_key(data_column)
         if key not in catalog_records:
             catalog_records[key] = {
                 "label": label,
@@ -161,7 +161,7 @@ def build_quality_metric_catalog(
             catalog_records[key]["rule_fields"].append(rule_field)
 
     if qc_rules is not None and "field" in qc_rules.columns:
-        for rule_field in _unique_text_values(qc_rules["field"]):
+        for rule_field in unique_text_values(qc_rules["field"]):
             mapping_item = mapping_metadata["by_qc"].get(
                 rule_field
             ) or mapping_metadata["by_data"].get(rule_field)
@@ -190,7 +190,7 @@ def build_quality_metric_catalog(
 
     catalog = []
     for record in catalog_records.values():
-        value_available, plottable, reason = _metric_column_status(
+        value_available, plottable, reason = metric_column_status(
             data, record["data_column"]
         )
         catalog.append(
@@ -237,7 +237,7 @@ class QCPlotter:
             values=outcome_counts.values,
             names=outcome_counts.index,
             title=title,
-            color_discrete_map=self._get_outcome_colors(),
+            color_discrete_map=self.get_outcome_colors(),
         )
 
         fig.update_traces(textposition="inside", textinfo="percent+label")
@@ -279,7 +279,7 @@ class QCPlotter:
         top_n: int = 15,
         title: str = "Most Common Failed Rules",
     ) -> go.Figure:
-        failed_rules_data = self._analyze_failed_rules(data)
+        failed_rules_data = self.analyze_failed_rules(data)
 
         if failed_rules_data.empty:
             # Create empty chart
@@ -319,10 +319,10 @@ class QCPlotter:
     def create_distribution_plot(
         self, data: pd.DataFrame, metric: str, title: str | None = None
     ) -> go.Figure:
-        plot_data = _coerce_metric_columns(data, [metric])
+        plot_data = coerce_metric_columns(data, [metric])
 
         if title is None:
-            title = f"Distribution of {self._format_column_name(metric)}"
+            title = f"Distribution of {self.format_column_name(metric)}"
 
         fig = px.histogram(
             plot_data,
@@ -330,13 +330,13 @@ class QCPlotter:
             color="qc_outcome",
             title=title,
             nbins=30,
-            labels={metric: self._format_column_name(metric)},
-            color_discrete_map=self._get_outcome_colors(),
+            labels={metric: self.format_column_name(metric)},
+            color_discrete_map=self.get_outcome_colors(),
         )
 
         fig.update_layout(
             bargap=0.1,
-            xaxis_title=self._format_column_name(metric),
+            xaxis_title=self.format_column_name(metric),
             yaxis_title="Sample Count",
         )
 
@@ -346,10 +346,10 @@ class QCPlotter:
     def create_box_plot(
         self, data: pd.DataFrame, metric: str, title: str | None = None
     ) -> go.Figure:
-        plot_data = _coerce_metric_columns(data, [metric])
+        plot_data = coerce_metric_columns(data, [metric])
 
         if title is None:
-            title = f"{self._format_column_name(metric)} by QC Outcome"
+            title = f"{self.format_column_name(metric)} by QC Outcome"
 
         fig = px.box(
             plot_data,
@@ -358,10 +358,10 @@ class QCPlotter:
             title=title,
             labels={
                 "qc_outcome": "QC Outcome",
-                metric: self._format_column_name(metric),
+                metric: self.format_column_name(metric),
             },
             color="qc_outcome",
-            color_discrete_map=self._get_outcome_colors(),
+            color_discrete_map=self.get_outcome_colors(),
         )
 
         fig.update_xaxes(tickangle=45)
@@ -377,11 +377,11 @@ class QCPlotter:
         y_metric: str,
         title: str | None = None,
     ) -> go.Figure:
-        plot_data = _coerce_metric_columns(data, [x_metric, y_metric])
+        plot_data = coerce_metric_columns(data, [x_metric, y_metric])
 
         if title is None:
-            x_name = self._format_column_name(x_metric)
-            y_name = self._format_column_name(y_metric)
+            x_name = self.format_column_name(x_metric)
+            y_name = self.format_column_name(y_metric)
             title = f"{x_name} vs {y_name}"
 
         # Determine which columns to include in hover_data
@@ -398,16 +398,16 @@ class QCPlotter:
             color="qc_outcome",
             title=title,
             labels={
-                x_metric: self._format_column_name(x_metric),
-                y_metric: self._format_column_name(y_metric),
+                x_metric: self.format_column_name(x_metric),
+                y_metric: self.format_column_name(y_metric),
             },
             hover_data=hover_cols,
-            color_discrete_map=self._get_outcome_colors(),
+            color_discrete_map=self.get_outcome_colors(),
         )
 
         fig.update_layout(
-            xaxis_title=self._format_column_name(x_metric),
-            yaxis_title=self._format_column_name(y_metric),
+            xaxis_title=self.format_column_name(x_metric),
+            yaxis_title=self.format_column_name(y_metric),
         )
 
         return fig
@@ -436,7 +436,7 @@ class QCPlotter:
             fig.update_layout(title=title)
             return fig
 
-        plot_data = _coerce_metric_columns(data, available_metrics)
+        plot_data = coerce_metric_columns(data, available_metrics)
 
         # Calculate correlation matrix
         corr_matrix = plot_data[available_metrics].corr()
@@ -490,7 +490,7 @@ class QCPlotter:
         return plots
 
     # Analyze failed rules to get counts.
-    def _analyze_failed_rules(self, data: pd.DataFrame) -> pd.DataFrame:
+    def analyze_failed_rules(self, data: pd.DataFrame) -> pd.DataFrame:
         failed_rules_counts = {}
 
         for failed_rules_str in data["failed_rules"]:
@@ -509,7 +509,7 @@ class QCPlotter:
             return pd.DataFrame(columns=["rule", "count"])
 
     # Format column name for display.
-    def _format_column_name(self, col_name: str) -> str:
+    def format_column_name(self, col_name: str) -> str:
         # Handle common patterns and return human-readable names
         # Remove common prefixes
         display_name = col_name
@@ -523,7 +523,7 @@ class QCPlotter:
         return display_name
 
     # Get color mapping for QC outcomes.
-    def _get_outcome_colors(self) -> dict[str, str]:
+    def get_outcome_colors(self) -> dict[str, str]:
         default_colors = {
             "PASS": "#28a745",  # Green
             "WARN": "#ffc107",  # Yellow
@@ -545,13 +545,13 @@ class QCPlotter:
 def get_available_metrics(
     data: pd.DataFrame, mapping: MappingConfig = EMPTY_MAPPING
 ) -> list:
-    excluded_columns = _mapping_metric_metadata(mapping)["excluded_data"]
+    excluded_columns = mapping_metric_metadata(mapping)["excluded_data"]
     available_metrics = []
     for col in data.columns:
         if col in excluded_columns:
             continue
 
-        numeric_values = _to_numeric_values(data[col])
+        numeric_values = to_numeric_values(data[col])
         if numeric_values.notna().any():
             available_metrics.append(col)
 
@@ -562,10 +562,10 @@ def get_available_metrics(
 def validate_metric_for_plotting(
     data: pd.DataFrame, metric: str, mapping: MappingConfig = EMPTY_MAPPING
 ) -> bool:
-    excluded_columns = _mapping_metric_metadata(mapping)["excluded_data"]
+    excluded_columns = mapping_metric_metadata(mapping)["excluded_data"]
     if metric not in data.columns or metric in excluded_columns:
         return False
 
     # Check if column has numeric data
-    numeric_values = _to_numeric_values(data[metric])
+    numeric_values = to_numeric_values(data[metric])
     return bool(numeric_values.notna().any())

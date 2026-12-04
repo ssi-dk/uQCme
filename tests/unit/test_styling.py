@@ -13,7 +13,7 @@ from uQCme.app.styling import (
 from uQCme.core.config import UIStylingConfig
 
 
-def _styling() -> SpeciesSupportStyling:
+def example_styling() -> SpeciesSupportStyling:
     return SpeciesSupportStyling(
         UIStylingConfig(
             unsupported_species_color_light="#123456",
@@ -26,7 +26,7 @@ def _styling() -> SpeciesSupportStyling:
 
 
 def test_species_support_matches_trimmed_names_without_regard_to_case():
-    styling = _styling()
+    styling = example_styling()
 
     assert styling.state_for("  ESCHERICHIA COLI ") == SUPPORTED_SPECIES
     assert styling.table_label_for("  Escherichia coli ") == "Escherichia coli"
@@ -54,7 +54,7 @@ def test_species_support_matches_configured_aliases_only_for_supported_targets()
 
 
 def test_species_support_distinguishes_unsupported_and_missing_values():
-    styling = _styling()
+    styling = example_styling()
 
     assert styling.state_for("Salmonella enterica") == UNSUPPORTED_SPECIES
     unsupported_style = styling.cell_style_for("Salmonella enterica")
@@ -69,7 +69,7 @@ def test_species_support_distinguishes_unsupported_and_missing_values():
 
 
 def test_missing_species_style_uses_translucent_neutral_background():
-    styling = _styling()
+    styling = example_styling()
 
     assert styling.cell_style_for(None) == (
         "background-color: rgba(171, 205, 239, 0.25);"

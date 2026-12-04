@@ -22,7 +22,7 @@ API_URL = "https://example.test/api/data"
 
 
 # Build a minimal app config around a data section.
-def _app_config(data):
+def app_config(data):
     return UQCMeConfig(
         app={
             "input": {
@@ -37,7 +37,7 @@ def _app_config(data):
 
 # The YAML boundary keeps any combination of known keys for later validation.
 def test_raw_data_input_keeps_unvalidated_combinations():
-    data = _app_config({"file": "results.tsv", "api_call": API_URL}).app.input.data
+    data = app_config({"file": "results.tsv", "api_call": API_URL}).app.input.data
     assert isinstance(data, RawDataInput)
     assert data.file == "results.tsv"
     assert data.api_call == API_URL
@@ -50,7 +50,7 @@ def test_raw_data_input_keeps_unvalidated_combinations():
 )
 def test_raw_data_input_rejects_legacy_and_unknown_shapes(data):
     with pytest.raises(ValidationError):
-        _app_config(data)
+        app_config(data)
 
 
 def test_data_section_is_required():

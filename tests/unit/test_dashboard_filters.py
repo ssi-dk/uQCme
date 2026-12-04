@@ -2,7 +2,7 @@ import importlib
 
 import pandas as pd
 
-from tests.support.dashboard import _bare_dashboard, _ContextStub
+from tests.support.dashboard import ContextStub, bare_dashboard
 from uQCme.core.mapping import parse_mapping
 
 dashboard_main = importlib.import_module("uQCme.app.main")
@@ -11,7 +11,7 @@ dashboard_main = importlib.import_module("uQCme.app.main")
 # Summary metrics should render in the sidebar above filter controls.
 def test_sidebar_summary_stays_at_top_of_left_panel(streamlit_stub):
     streamlit_stub.reset()
-    dashboard = _bare_dashboard()
+    dashboard = bare_dashboard()
     data = pd.DataFrame(
         [
             {"sample_name": "S1", "qc_outcome": "PASS"},
@@ -34,7 +34,7 @@ def test_sidebar_summary_stays_at_top_of_left_panel(streamlit_stub):
 
 # Duplicate mapped columns should not create duplicate Streamlit keys.
 def test_filterable_fields_deduplicates_reused_data_columns():
-    dashboard = _bare_dashboard()
+    dashboard = bare_dashboard()
     dashboard.mapping = parse_mapping(
         {
             "Sections": {
@@ -64,7 +64,7 @@ def test_filterable_fields_deduplicates_reused_data_columns():
         ]
     )
 
-    fields = dashboard._get_filterable_fields(data)
+    fields = dashboard.get_filterable_fields(data)
 
     assert [field["column"] for field in fields] == [
         "rMLST_match",
@@ -76,7 +76,7 @@ def test_filterable_fields_deduplicates_reused_data_columns():
 def test_run_sorts_filtered_data_before_report_rendering(streamlit_stub):
     # Report mode should receive the same sorted rows as other dashboard views.
     streamlit_stub.reset()
-    dashboard = _bare_dashboard()
+    dashboard = bare_dashboard()
     dashboard.report_mode = True
     dashboard.data = pd.DataFrame(
         [
@@ -89,7 +89,7 @@ def test_run_sorts_filtered_data_before_report_rendering(streamlit_stub):
     dashboard.setup_page = lambda: None
     dashboard.load_data = lambda: None
     dashboard.render_header = lambda: None
-    dashboard._render_api_debug_panel = lambda: None
+    dashboard.render_api_debug_panel = lambda: None
     dashboard.render_sidebar_filters = lambda: filtered_data
     dashboard.render_report_tab = lambda data: rendered_data.append(data)
 
@@ -101,7 +101,7 @@ def test_run_sorts_filtered_data_before_report_rendering(streamlit_stub):
 
 def test_run_sorts_filtered_data_before_interactive_views(streamlit_stub, monkeypatch):
     # Every interactive view should receive the same post-filter ordering.
-    class RunSidebarStub(_ContextStub):
+    class RunSidebarStub(ContextStub):
         def subheader(self, message):
             return None
 
@@ -123,7 +123,7 @@ def test_run_sorts_filtered_data_before_interactive_views(streamlit_stub, monkey
     monkeypatch.setattr(
         streamlit_stub,
         "expander",
-        lambda *args, **kwargs: _ContextStub(),
+        lambda *args, **kwargs: ContextStub(),
         raising=False,
     )
     monkeypatch.setattr(
@@ -135,11 +135,11 @@ def test_run_sorts_filtered_data_before_interactive_views(streamlit_stub, monkey
     monkeypatch.setattr(
         streamlit_stub,
         "tabs",
-        lambda labels: [_ContextStub() for _ in labels],
+        lambda labels: [ContextStub() for _ in labels],
         raising=False,
     )
 
-    dashboard = _bare_dashboard()
+    dashboard = bare_dashboard()
     dashboard.data = pd.DataFrame(
         [
             {"sample_name": "Sample-10"},
@@ -151,7 +151,7 @@ def test_run_sorts_filtered_data_before_interactive_views(streamlit_stub, monkey
     dashboard.setup_page = lambda: None
     dashboard.load_data = lambda: None
     dashboard.render_header = lambda: None
-    dashboard._render_api_debug_panel = lambda: None
+    dashboard.render_api_debug_panel = lambda: None
     dashboard.render_sidebar_filters = lambda: filtered_data
     for method_name in [
         "render_data_tab",

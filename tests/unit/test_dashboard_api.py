@@ -5,23 +5,23 @@ import pytest
 import requests
 import yaml
 
-from uQCme import app
-from uQCme.core import loader
 from tests.support.dashboard import (
     DummyResponse,
-    _build_api_config,
-    _build_dashboard_with_sample_action,
+    build_api_config,
+    build_dashboard_with_sample_action,
 )
+from uQCme import app
+from uQCme.core import loader
 
 dashboard_main = importlib.import_module("uQCme.app.main")
 
 
+# QCDashboard.load_data should populate data from an API endpoint.
 def test_load_data_from_api(streamlit_stub, monkeypatch, tmp_path, test_data_paths):
-    """QCDashboard.load_data should populate data from an API endpoint."""
     streamlit_stub.reset()
 
     expected_url = "https://example.test/api/run-data"
-    config_path = _build_api_config(tmp_path, test_data_paths, expected_url)
+    config_path = build_api_config(tmp_path, test_data_paths, expected_url)
     dashboard = app.QCDashboard(str(config_path))
 
     api_payload = [
@@ -58,10 +58,10 @@ def test_load_data_from_api(streamlit_stub, monkeypatch, tmp_path, test_data_pat
     )
 
 
+# API data without sample_name should load when mapping does not require it.
 def test_load_data_from_api_allows_missing_sample_name_when_not_required(
     streamlit_stub, monkeypatch, tmp_path, test_data_paths
 ):
-    """API data without sample_name should load when mapping does not require it."""
     streamlit_stub.reset()
 
     expected_url = "https://example.test/api/run-data"
@@ -131,14 +131,14 @@ def test_load_data_from_api_allows_missing_sample_name_when_not_required(
     )
 
 
+# API data loading should include bearer token from config.
 def test_load_data_from_api_with_bearer_token(
     streamlit_stub, monkeypatch, tmp_path, test_data_paths
 ):
-    """API data loading should include bearer token from config."""
     streamlit_stub.reset()
 
     expected_url = "https://example.test/api/run-data"
-    config_path = _build_api_config(
+    config_path = build_api_config(
         tmp_path,
         test_data_paths,
         expected_url,
@@ -172,15 +172,15 @@ def test_load_data_from_api_with_bearer_token(
     dashboard.load_data()
 
 
+# API data loading should include bearer token from configured env var.
 def test_load_data_from_api_with_bearer_token_env(
     streamlit_stub, monkeypatch, tmp_path, test_data_paths
 ):
-    """API data loading should include bearer token from configured env var."""
     streamlit_stub.reset()
     monkeypatch.setenv("UQCME_TEST_API_TOKEN", "token-from-env")
 
     expected_url = "https://example.test/api/run-data"
-    config_path = _build_api_config(
+    config_path = build_api_config(
         tmp_path,
         test_data_paths,
         expected_url,
@@ -214,14 +214,14 @@ def test_load_data_from_api_with_bearer_token_env(
     dashboard.load_data()
 
 
+# Debug mode should retain API payload preview for browser inspection.
 def test_load_data_from_api_debug_captures_payload(
     streamlit_stub, monkeypatch, tmp_path, test_data_paths
 ):
-    """Debug mode should retain API payload preview for browser inspection."""
     streamlit_stub.reset()
 
     expected_url = "https://example.test/api/run-data"
-    config_path = _build_api_config(
+    config_path = build_api_config(
         tmp_path,
         test_data_paths,
         expected_url,
@@ -261,14 +261,14 @@ def test_load_data_from_api_debug_captures_payload(
     assert "sample_name" in dashboard.api_debug_info["columns"]
 
 
+# Debug panel should render payload preview and table preview.
 def test_render_api_debug_panel_shows_payload(
     streamlit_stub, monkeypatch, tmp_path, test_data_paths
 ):
-    """Debug panel should render payload preview and table preview."""
     streamlit_stub.reset()
 
     expected_url = "https://example.test/api/run-data"
-    config_path = _build_api_config(
+    config_path = build_api_config(
         tmp_path,
         test_data_paths,
         expected_url,
@@ -286,19 +286,19 @@ def test_render_api_debug_panel_shows_payload(
     }
     dashboard.data = pd.DataFrame([{"sample_name": "S1", "qc_outcome": "PASS"}])
 
-    dashboard._render_api_debug_panel()
+    dashboard.render_api_debug_panel()
 
     assert streamlit_stub.json_calls == [[{"sample_name": "S1"}]]
     assert len(streamlit_stub.dataframe_calls) == 1
 
 
+# URL debug query param should override config and enable debug.
 def test_url_debug_param_enables_api_debug(streamlit_stub, tmp_path, test_data_paths):
-    """URL debug query param should override config and enable debug."""
     streamlit_stub.reset()
     streamlit_stub.query_params["debug"] = "TRUE"
 
     expected_url = "https://example.test/api/run-data"
-    config_path = _build_api_config(
+    config_path = build_api_config(
         tmp_path,
         test_data_paths,
         expected_url,
@@ -306,16 +306,16 @@ def test_url_debug_param_enables_api_debug(streamlit_stub, tmp_path, test_data_p
     )
     dashboard = app.QCDashboard(str(config_path))
 
-    assert dashboard._is_api_debug_enabled() is True
+    assert dashboard.is_api_debug_enabled() is True
 
 
+# URL debug query param should override config and disable debug.
 def test_url_debug_param_disables_api_debug(streamlit_stub, tmp_path, test_data_paths):
-    """URL debug query param should override config and disable debug."""
     streamlit_stub.reset()
     streamlit_stub.query_params["debug"] = "FALSE"
 
     expected_url = "https://example.test/api/run-data"
-    config_path = _build_api_config(
+    config_path = build_api_config(
         tmp_path,
         test_data_paths,
         expected_url,
@@ -323,15 +323,15 @@ def test_url_debug_param_disables_api_debug(streamlit_stub, tmp_path, test_data_
     )
     dashboard = app.QCDashboard(str(config_path))
 
-    assert dashboard._is_api_debug_enabled() is False
+    assert dashboard.is_api_debug_enabled() is False
 
 
+# Sample action requests should include bearer token from config.
 def test_trigger_sample_api_action_with_bearer_token(
     streamlit_stub, monkeypatch, tmp_path, test_data_paths
 ):
-    """Sample action requests should include bearer token from config."""
     streamlit_stub.reset()
-    dashboard = _build_dashboard_with_sample_action(
+    dashboard = build_dashboard_with_sample_action(
         tmp_path,
         test_data_paths,
         {
@@ -364,18 +364,18 @@ def test_trigger_sample_api_action_with_bearer_token(
 
     monkeypatch.setattr(dashboard_main.requests, "request", fake_request)
 
-    result = dashboard._trigger_sample_api_action(action, selected_rows, "sample_id")
+    result = dashboard.trigger_sample_api_action(action, selected_rows, "sample_id")
 
     assert result is response
 
 
+# Sample action requests should include bearer token from env var.
 def test_trigger_sample_api_action_with_bearer_token_env(
     streamlit_stub, monkeypatch, tmp_path, test_data_paths
 ):
-    """Sample action requests should include bearer token from env var."""
     streamlit_stub.reset()
     monkeypatch.setenv("UQCME_ACTION_TOKEN", "env-action-token")
-    dashboard = _build_dashboard_with_sample_action(
+    dashboard = build_dashboard_with_sample_action(
         tmp_path,
         test_data_paths,
         {
@@ -403,19 +403,19 @@ def test_trigger_sample_api_action_with_bearer_token_env(
 
     monkeypatch.setattr(dashboard_main.requests, "request", fake_request)
 
-    result = dashboard._trigger_sample_api_action(action, selected_rows, "sample_id")
+    result = dashboard.trigger_sample_api_action(action, selected_rows, "sample_id")
 
     assert result is response
 
 
+# X-Project-Id header should be converted to project_id query param.
 def test_load_data_from_api_with_custom_headers(
     streamlit_stub, monkeypatch, tmp_path, test_data_paths
 ):
-    """X-Project-Id header should be converted to project_id query param."""
     streamlit_stub.reset()
 
     expected_url = "https://example.test/api/run-data"
-    config_path = _build_api_config(
+    config_path = build_api_config(
         tmp_path,
         test_data_paths,
         expected_url,
@@ -452,8 +452,8 @@ def test_load_data_from_api_with_custom_headers(
     dashboard.load_data()
 
 
+# 401 NOT_AUTHENTICATED should retry using viewer_session cookie.
 def test_load_data_from_api_retries_with_session_cookie(monkeypatch):
-    """401 NOT_AUTHENTICATED should retry using viewer_session cookie."""
     expected_url = "https://example.test/api/run-data"
     payload = [
         {
@@ -502,8 +502,8 @@ def test_load_data_from_api_retries_with_session_cookie(monkeypatch):
     pd.testing.assert_frame_equal(df.sort_index(axis=1), expected_df.sort_index(axis=1))
 
 
+# HTTP errors should include API 'detail' from JSON response body.
 def test_load_data_from_api_http_error_surfaces_detail(monkeypatch):
-    """HTTP errors should include API 'detail' from JSON response body."""
     detail = "No Bifrost results found for the resolved sample selection"
     expected_url = "https://example.test/api/run-data"
 
@@ -532,3 +532,24 @@ def test_load_data_from_api_http_error_surfaces_detail(monkeypatch):
     assert "HTTP 404" in message
     assert expected_url in message
     assert detail in message
+
+
+# A certificate failure is reported, never retried without verification,
+# because the request carries the bearer token.
+def test_load_data_from_api_never_disables_tls_verification(monkeypatch):
+    calls = []
+
+    def fake_get(url, headers, timeout, verify, cookies=None):
+        calls.append(verify)
+        raise requests.exceptions.SSLError("certificate verify failed")
+
+    monkeypatch.setattr(loader.requests, "get", fake_get)
+
+    with pytest.raises(loader.DataLoadError) as exc_info:
+        loader.load_data_from_api(
+            "https://example.test/api/run-data", bearer_token="token"
+        )
+
+    assert calls == [True]
+    assert exc_info.value.error_type == "tls"
+    assert "REQUESTS_CA_BUNDLE" in str(exc_info.value)

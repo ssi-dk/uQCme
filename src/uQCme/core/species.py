@@ -1,15 +1,11 @@
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from typing import Any, Iterable, Mapping
+from typing import Any
 
 import pandas as pd
-from pydantic import RootModel, StrictStr, ValidationError
 
 from .exceptions import ConfigError
-
-
-# Validate the canonical-name -> accepted-input-names configuration boundary.
-class SpeciesAliasesConfig(RootModel[dict[StrictStr, list[StrictStr]]]):
-    pass
+from .mapping import MappingConfig
 
 
 # Missing values have no comparable species name; other values stay explicit.
@@ -32,23 +28,15 @@ class SpeciesResolver:
 
     @classmethod
     def from_mapping(
-        cls, mapping: Mapping[str, Any], *, rule_species: Iterable[str] = ()
+        cls, mapping: MappingConfig, *, rule_species: Iterable[str] = ()
     ) -> "SpeciesResolver":
-        raw_aliases = mapping.get("SpeciesAliases")
-        try:
-            config = SpeciesAliasesConfig.model_validate(
-                {} if raw_aliases is None else raw_aliases
-            )
-        except ValidationError as error:
-            raise ConfigError(f"Invalid SpeciesAliases: {error}") from error
-
         rule_names: dict[str, str] = {}
         for value in rule_species:
             normalized = normalize_species(value)
             if normalized is not None and normalized != "all":
                 rule_names.setdefault(normalized, str(value).strip())
         names = dict(rule_names)
-        for canonical, aliases in config.root.items():
+        for canonical, aliases in mapping.species_aliases.items():
             canonical_key = normalize_species(canonical)
             for alias in aliases:
                 alias_key = normalize_species(alias)
@@ -84,18 +72,3 @@ class SpeciesResolver:
         first_name = normalize_species(self.resolve(first))
         second_name = normalize_species(self.resolve(second))
         return first_name is not None and first_name == second_name
-
-
-# Explicit report roles allow arbitrary source columns; legacy data uses species.
-def species_data_field(mapping: Mapping[str, Any]) -> str:
-    for section in mapping.get("Sections", {}).values():
-        if not isinstance(section, dict):
-            continue
-        for definition in section.values():
-            if not isinstance(definition, dict):
-                continue
-            if definition.get("report", {}).get("species"):
-                column = definition.get("data", {}).get("mapping")
-                if isinstance(column, str) and column:
-                    return column
-    return "species"

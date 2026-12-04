@@ -55,7 +55,7 @@ Relevant implementation locations are:
 
 - `src/uQCme/app/main.py`
   - `QCDashboard.render_data_tab()`
-  - `_render_section_visibility_control()`
+  - `render_section_visibility_control()`
 - `tests/unit/test_dashboard.py`
   - Data Preview rendering and section visibility regression tests.
 - Existing Data Preview selection and column behavior.
@@ -161,11 +161,11 @@ The change is accepted when:
 Run from the repository root:
 
 ```bash
-pixi run pytest tests/unit/test_dashboard.py -k \
+uv run pytest tests/unit/test_dashboard.py -k \
   "data_tab or data_preview or selected_sample or sample_api"
 
-pixi run test
-pixi run test-dashboard-smoke
+uv run python tests/run.py essential
+uv run pytest -m dashboard_smoke tests/unit/test_dashboard_smoke.py
 ruff check .
 ruff format .
 git diff --check

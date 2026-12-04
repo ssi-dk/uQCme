@@ -9,41 +9,37 @@ import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
 
 
+# Options for exporting the dashboard as PDF.
 @dataclass
 class DashboardPdfExportOptions:
-    """Options for exporting the dashboard as PDF."""
-
     output_path: str
-    config_path: Optional[str] = None
+    config_path: str | None = None
     host: str = "127.0.0.1"
-    port: Optional[int] = None
+    port: int | None = None
     startup_timeout_seconds: int = 90
     render_wait_seconds: int = 2
     format: str = "A4"
     landscape: bool = True
 
 
+# Run dashboard in report mode and export page to PDF.
 def export_dashboard_pdf(options: DashboardPdfExportOptions) -> str:
-    """Run dashboard in report mode and export page to PDF."""
     output_path = Path(options.output_path).expanduser().resolve()
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    port = options.port or _find_free_port()
-    process = _start_dashboard_process(options, port)
+    port = options.port or find_free_port()
+    process = start_dashboard_process(options, port)
     try:
-        _wait_for_dashboard(
-            options.host, port, process, options.startup_timeout_seconds
-        )
-        _capture_pdf(options, port, str(output_path))
+        wait_for_dashboard(options.host, port, process, options.startup_timeout_seconds)
+        capture_pdf(options, port, str(output_path))
         return str(output_path)
     finally:
-        _stop_process(process)
+        stop_process(process)
 
 
-def _start_dashboard_process(
+def start_dashboard_process(
     options: DashboardPdfExportOptions, port: int
 ) -> subprocess.Popen:
     env = os.environ.copy()
@@ -73,7 +69,7 @@ def _start_dashboard_process(
     )
 
 
-def _wait_for_dashboard(
+def wait_for_dashboard(
     host: str,
     port: int,
     process: subprocess.Popen,
@@ -83,13 +79,13 @@ def _wait_for_dashboard(
     while time.time() < deadline:
         if process.poll() is not None:
             raise RuntimeError("Dashboard process exited before PDF export.")
-        if _can_connect(host, port):
+        if can_connect(host, port):
             return
         time.sleep(0.5)
     raise TimeoutError("Timed out waiting for dashboard to start.")
 
 
-def _capture_pdf(
+def capture_pdf(
     options: DashboardPdfExportOptions,
     port: int,
     output_path: str,
@@ -131,13 +127,13 @@ def _capture_pdf(
         browser.close()
 
 
-def _find_free_port() -> int:
+def find_free_port() -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         sock.bind(("127.0.0.1", 0))
         return int(sock.getsockname()[1])
 
 
-def _can_connect(host: str, port: int) -> bool:
+def can_connect(host: str, port: int) -> bool:
     try:
         with socket.create_connection((host, port), timeout=1):
             return True
@@ -145,7 +141,7 @@ def _can_connect(host: str, port: int) -> bool:
         return False
 
 
-def _stop_process(process: subprocess.Popen) -> None:
+def stop_process(process: subprocess.Popen) -> None:
     if process.poll() is not None:
         return
     process.terminate()

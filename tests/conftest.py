@@ -5,11 +5,12 @@ This module contains pytest fixtures that are shared across
 all test modules in the uQCme test suite.
 """
 
-import pytest
-import pandas as pd
-import yaml
-import requests
 from pathlib import Path
+
+import pandas as pd
+import pytest
+import requests
+import yaml
 
 from tests.support.processing import make_processor
 
@@ -30,29 +31,29 @@ def processor_factory(tmp_path):
     return build
 
 
+# Return path to test data directory.
 @pytest.fixture
 def test_data_dir():
-    """Return path to test data directory."""
     return Path(__file__).parent / "data"
 
 
+# Return path to test fixtures directory.
 @pytest.fixture
 def test_fixtures_dir():
-    """Return path to test fixtures directory."""
     return Path(__file__).parent / "fixtures"
 
 
+# Load test configuration file.
 @pytest.fixture
 def sample_config(test_fixtures_dir):
-    """Load test configuration file."""
     config_path = test_fixtures_dir / "config_example.yaml"
-    with open(config_path, "r") as f:
+    with open(config_path) as f:
         return yaml.safe_load(f)
 
 
+# Return dictionary of test data file paths.
 @pytest.fixture
 def test_data_paths(test_data_dir):
-    """Return dictionary of test data file paths."""
     return {
         "example_run_data": test_data_dir / "example_run_data.tsv",
         "qc_rules": test_data_dir / "QC_rules.tsv",
@@ -61,26 +62,26 @@ def test_data_paths(test_data_dir):
     }
 
 
+# Load sample run data for testing.
 @pytest.fixture
 def sample_run_data(test_data_paths):
-    """Load sample run data for testing."""
     return pd.read_csv(test_data_paths["example_run_data"], sep="\t")
 
 
+# Load QC rules data for testing.
 @pytest.fixture
 def qc_rules_data(test_data_paths):
-    """Load QC rules data for testing."""
     return pd.read_csv(test_data_paths["qc_rules"], sep="\t")
 
 
+# Load QC tests data for testing.
 @pytest.fixture
 def qc_tests_data(test_data_paths):
-    """Load QC tests data for testing."""
     return pd.read_csv(test_data_paths["qc_tests"], sep="\t")
 
 
+# Load mapping configuration for testing.
 @pytest.fixture
 def mapping_config(test_data_paths):
-    """Load mapping configuration for testing."""
-    with open(test_data_paths["mapping"], "r") as f:
+    with open(test_data_paths["mapping"]) as f:
         return yaml.safe_load(f)

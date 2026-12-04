@@ -7,6 +7,70 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking Changes
+
+- `qc.input.data` and `app.input.data` must use the structured form; a scalar
+  file path is rejected. Use `data: {file: "run_data.tsv"}` instead of
+  `data: "run_data.tsv"`. The `data` section is required (`data: {}` names no
+  source).
+- A present key counts as set, even when its value is `""`. Placeholder
+  configs such as `file: ""` next to `api_call`, or `api_bearer_token_env: ""`
+  next to `api_bearer_token`, now fail with an error naming the conflicting
+  keys. Omit unused keys instead.
+- Unknown keys under `data` are rejected. API-only keys (`api_query_params`,
+  `api_bearer_token`, `api_bearer_token_env`, `api_headers`) are rejected
+  alongside `file`.
+- `api_bearer_token` and `api_bearer_token_env` are mutually exclusive, for
+  data input and for `sample_api_actions`. An empty `api_bearer_token` is
+  rejected; omit it to send no token.
+- API data loading no longer retries without TLS certificate verification
+  when verification fails; it reports the failure instead. Trust a private CA
+  with the `REQUESTS_CA_BUNDLE` environment variable.
+- `mapping.yaml` is validated when loaded. Unknown keys and wrong value types
+  are rejected, as are more than one `report.id` or `report.species` field, a
+  QC name mapped from two data columns, and empty `data.mapping` or
+  `QC.mapping` names. Keys that never had an effect (`qc_rules_file`,
+  `qc_judgement_file`, `FilteringSections`, `report.priority_coloring`,
+  `report.outcome`, `report.action`, field-level `QC.software` and
+  `QC.assembly_type`, boolean entries such as `unmapped: true`) still load and
+  are logged as removable.
+
+### Fixed
+
+- API data loading no longer sends the bearer token to an unverified TLS
+  endpoint, and no longer silences urllib3's insecure-request warnings
+  process-wide.
+- Non-debug API loads keep the `timeout`/`502` error type, so the dashboard
+  shows its upload hint instead of a generic "Unexpected error loading data".
+
+### Changed
+
+- The mapping file is read into a typed `MappingConfig` shared by the QC
+  engine, loader and dashboard, replacing the hand-written walks over the raw
+  YAML dictionary. QC results for the bundled example are unchanged.
+- Config paths (`mapping`, `qc_rules`, `qc_tests`, outputs, `warnings`,
+  `log.file`) are parsed as `pathlib.Path`.
+- Raw YAML data sections (`RawDataInput`) are validated into typed
+  `TSVDataSource`/`APIDataSource` objects before loading; the CLI and dashboard
+  share one bundled-defaults loader.
+- Development uses uv in place of Pixi. `pyproject.toml` is the only
+  dependency list, pinned by `uv.lock`; the `dev` extra is now a `dev`
+  dependency group. CI tests, lints and builds from the lock file.
+- Standalone bundles are built for Linux aarch64 as well as x86-64, and each
+  release asset has a `.sha256` file. Runtime downloads follow the build
+  host's architecture unless `--architecture` is given.
+- Standalone bundles install the dependency versions pinned in `uv.lock`,
+  checked by hash, instead of the newest versions PyPI offers at build time.
+
+### Removed
+
+- The Anaconda package: the conda recipes, the conda build and upload tasks,
+  and the Anaconda publishing workflow. The stale `requirements.txt` is gone
+  too; install from `pyproject.toml`.
+- PyPI publishing, together with the workflow that attached the sdist and
+  wheel to GitHub Releases. Releases now carry only the standalone bundles;
+  versions already on PyPI stay there but get no updates.
+
 ## [0.9.4] - 2026-10-23
 
 ### Changed

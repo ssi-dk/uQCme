@@ -2,9 +2,6 @@
 # Headers Configuration - Proper YAML Format
 # Defines the sections and their corresponding columns for the QC report
 
-qc_rules_file: ./input/QC_rules.csv
-qc_judgement_file: ./input/qc_judgment.tsv
-
 QC_overrides:
   software: ["checkm", "quast"]
   assembly_type: "short"  # Default assembly type for QC metrics
@@ -130,13 +127,11 @@ Sections:
         mapping: qc_action
       report:
         filter: true
-        priority_coloring: true
     QC outcome: # generated from qc
       data:
         mapping: qc_outcome
       report:
         filter: true
-        priority_coloring: true
     Failed Rules: # generated from qc
       data:
         mapping: failed_rules
@@ -168,8 +163,6 @@ Sections:
       data:
         mapping: bin_length_at_1x
       QC:
-        software: "checkm"
-        assembly_type: "short"
         mapping: ["Genome size (bp)", "Total length (>= 0 bp)"]
       report:
         filter: true
@@ -214,5 +207,3 @@ Sections:
     Depth 25x:
       data:
         mapping: bin_coverage_at_25x
-  Other:
-    unmapped: true # this is unique

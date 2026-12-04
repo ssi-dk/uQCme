@@ -2,17 +2,17 @@
 """Build relocatable uQCme bundles from python-build-standalone."""
 
 import argparse
+import hashlib
 import json
-import re
-from datetime import datetime, timezone
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
 import tarfile
+from datetime import UTC, datetime
 from pathlib import Path
-
 
 # Verified bootstrap published by the Python eMudhra security advisory.
 MINIMUM_PIP = (26, 2, 2)
@@ -46,14 +46,14 @@ PROFILES = {
 }
 
 
+# Run a command, failing with the child process exit code.
 def run(command, **kwargs):
-    """Run a command, failing with the child process exit code."""
-    print("+ {0}".format(" ".join(str(part) for part in command)))
+    print("+ {}".format(" ".join(str(part) for part in command)))
     subprocess.run(command, check=True, **kwargs)
 
 
+# Run a command and return stripped stdout.
 def capture(command, **kwargs):
-    """Run a command and return stripped stdout."""
     result = subprocess.run(
         command,
         check=True,
@@ -64,8 +64,8 @@ def capture(command, **kwargs):
     return result.stdout.strip()
 
 
+# Build CLI parser.
 def build_parser():
-    """Build CLI parser."""
     parser = argparse.ArgumentParser(
         description=(
             "Build relocatable uQCme bundles using a python-build-standalone runtime."
@@ -100,7 +100,10 @@ def build_parser():
     parser.add_argument(
         "--architecture",
         default=os.environ.get("PBS_ARCHITECTURE", ""),
-        help="Target python-build-standalone architecture for getpybs.",
+        help=(
+            "Target python-build-standalone architecture for getpybs. "
+            "Defaults to the build host's Linux architecture."
+        ),
     )
     parser.add_argument(
         "--build-version",
@@ -135,16 +138,26 @@ def build_parser():
     return parser
 
 
+# Return the getpybs command invocation.
 def getpybs_command():
-    """Return the getpybs command invocation."""
     executable = shutil.which("getpybs")
     if executable:
         return [executable]
     return [sys.executable, "-m", "getpybs"]
 
 
+# Return the python-build-standalone target matching the build host. getpybs
+# itself defaults to x86_64 whatever the host, so an aarch64 host needs this.
+def host_architecture():
+    if platform.system() != "Linux":
+        raise SystemExit(
+            "Pass --architecture to download a runtime on a non-Linux host."
+        )
+    return f"{platform.machine()}-unknown-linux-gnu"
+
+
+# Download a python-build-standalone archive via getpybs.
 def download_python_archive(args, download_dir):
-    """Download a python-build-standalone archive via getpybs."""
     download_dir.mkdir(parents=True, exist_ok=True)
     command = getpybs_command() + [
         "--build-version",
@@ -155,17 +168,18 @@ def download_python_archive(args, download_dir):
         args.build_config,
         "--content-type",
         args.content_type,
+        "--architecture",
+        args.architecture or host_architecture(),
         "--dest",
         str(download_dir),
     ]
-    if args.architecture:
-        command.extend(["--architecture", args.architecture])
     try:
         run(command)
     except subprocess.CalledProcessError:
         raise SystemExit(
             "Failed to download python-build-standalone with getpybs. "
-            "Install the Pixi environment or pass --python-archive/--python-bin."
+            "Run the build with `uv run` so getpybs is installed, or pass "
+            "--python-archive/--python-bin."
         )
 
     archives = sorted(
@@ -178,25 +192,25 @@ def download_python_archive(args, download_dir):
     return archives[-1]
 
 
+# Extract a python-build-standalone archive.
 def extract_archive(archive, target_dir):
-    """Extract a python-build-standalone archive."""
     target_dir.mkdir(parents=True, exist_ok=True)
     run(["tar", "-xf", str(archive), "-C", str(target_dir)])
 
 
+# Find the Python executable inside an extracted standalone runtime.
 def find_python_bin(root):
-    """Find the Python executable inside an extracted standalone runtime."""
     candidates = []
     for pattern in ("python3.14", "python3.13", "python3.12", "python3", "python"):
-        candidates.extend(root.glob("**/bin/{0}".format(pattern)))
+        candidates.extend(root.glob(f"**/bin/{pattern}"))
     for candidate in candidates:
         if candidate.is_file() and os.access(candidate, os.X_OK):
             return candidate
-    raise SystemExit("Could not find a Python executable under {0}".format(root))
+    raise SystemExit(f"Could not find a Python executable under {root}")
 
 
+# Return basic compatibility metadata for the bundled Python runtime.
 def describe_python_runtime(python_bin):
-    """Return basic compatibility metadata for the bundled Python runtime."""
     script = (
         "import platform, sys; "
         "print(platform.system()); "
@@ -212,15 +226,15 @@ def describe_python_runtime(python_bin):
     }
 
 
+# Fail early when the selected runtime cannot execute on this host.
 def validate_runtime_matches_host(python_bin):
-    """Fail early when the selected runtime cannot execute on this host."""
     try:
         metadata = describe_python_runtime(python_bin)
     except Exception as exc:
         raise SystemExit(
             "The selected python-build-standalone runtime could not execute on "
-            "this build host: {0}. This usually means the archive architecture "
-            "or OS target does not match the machine running the build.".format(exc)
+            f"this build host: {exc}. This usually means the archive architecture "
+            "or OS target does not match the machine running the build."
         )
 
     host_system = platform.system()
@@ -228,16 +242,16 @@ def validate_runtime_matches_host(python_bin):
     print(
         "Selected runtime: Python {version} for {system}/{machine}".format(**metadata)
     )
-    print("Build host: {0}/{1}".format(host_system, host_machine))
+    print(f"Build host: {host_system}/{host_machine}")
     if metadata["system"] != host_system:
         raise SystemExit(
-            "Runtime OS mismatch: selected {0}, build host is {1}. Build Linux "
+            "Runtime OS mismatch: selected {}, build host is {}. Build Linux "
             "standalone bundles on Linux, or pass a Linux archive to a Linux "
             "build job.".format(metadata["system"], host_system)
         )
     if metadata["machine"] != host_machine:
         raise SystemExit(
-            "Runtime architecture mismatch: selected {0}, build host is {1}.".format(
+            "Runtime architecture mismatch: selected {}, build host is {}.".format(
                 metadata["machine"], host_machine
             )
         )
@@ -301,14 +315,60 @@ def ensure_pip(python_bin, wheelhouse=""):
         )
 
 
-def install_application(python_bin, site_packages, profile, wheelhouse):
-    """Install uQCme and profile dependencies into bundle site-packages."""
-    site_packages.mkdir(parents=True, exist_ok=True)
+# Return the uv executable: the one running this script under `uv run`, else
+# the one on PATH.
+def uv_executable():
+    uv = os.environ.get("UV") or shutil.which("uv")
+    if uv is None:
+        raise SystemExit("uv is required to export the locked dependencies.")
+    return uv
+
+
+# Export the profile's locked third-party dependencies, with hashes, from
+# uv.lock. --frozen uses the checked-in lock as is and never re-resolves.
+def export_locked_requirements(profile, requirements_path):
     install_extra = PROFILES[profile]["install_extra"]
+    run(
+        [
+            uv_executable(),
+            "export",
+            "--frozen",
+            "--format",
+            "requirements.txt",
+            "--no-dev",
+            "--no-emit-project",
+            "--extra",
+            install_extra,
+            "--project",
+            str(APP_ROOT),
+            "--output-file",
+            str(requirements_path),
+        ],
+        stdout=subprocess.DEVNULL,
+    )
+
+
+# Build the uQCme wheel and add it, with its hash, to the requirements, so
+# that one hash-checked pip install puts everything in place.
+def add_application_wheel(python_bin, requirements_path, wheel_dir, wheelhouse):
+    command = [str(python_bin), "-m", "pip", "wheel", "--no-deps"]
+    if wheelhouse:
+        command.extend(["--no-index", "--find-links", wheelhouse])
+    run(command + ["--wheel-dir", str(wheel_dir), str(APP_ROOT)])
+    (wheel,) = wheel_dir.glob("uqcme-*.whl")
+    digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
+    with requirements_path.open("a", encoding="utf-8") as handle:
+        handle.write(f"{wheel} --hash=sha256:{digest}\n")
+
+
+# Install uQCme and its locked dependencies into bundle site-packages.
+# Hashes are required, so pip installs exactly what uv.lock pins.
+def install_application(python_bin, site_packages, requirements_path, wheelhouse):
+    site_packages.mkdir(parents=True, exist_ok=True)
     command = [str(python_bin), "-m", "pip", "install", "--target", str(site_packages)]
     if wheelhouse:
         command.extend(["--no-index", "--find-links", wheelhouse])
-    command.append("{0}[{1}]".format(APP_ROOT, install_extra))
+    command.extend(["--require-hashes", "--requirement", str(requirements_path)])
     run(command)
     write_build_identity(site_packages)
 
@@ -329,18 +389,18 @@ def write_build_identity(site_packages):
     metadata = {
         "revision": revision,
         "dirty": dirty,
-        "built_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "built_at": datetime.now(UTC).isoformat(timespec="seconds"),
     }
     (site_packages / "uQCme" / "_build_info.json").write_text(
         json.dumps(metadata, sort_keys=True) + "\n"
     )
 
 
+# Write one relocatable launcher.
 def write_launcher(dist_root, launcher_name, module_name):
-    """Write one relocatable launcher."""
     launcher = dist_root / launcher_name
     launcher.write_text(
-        """#!/bin/sh
+        f"""#!/bin/sh
 set -eu
 SELF_DIR="$(CDPATH= cd "$(dirname "$0")" && pwd)"
 PYTHON_BIN="$SELF_DIR/python/bin/python3"
@@ -349,16 +409,16 @@ if [ ! -x "$PYTHON_BIN" ]; then
 fi
 export PYTHONPATH="$SELF_DIR/site-packages${{PYTHONPATH:+:$PYTHONPATH}}"
 exec "$PYTHON_BIN" -c 'from {module_name} import main; raise SystemExit(main())' "$@"
-""".format(module_name=module_name),
+""",
         encoding="utf-8",
     )
     launcher.chmod(0o755)
 
 
+# Write bundle-local operator notes.
 def write_readme(dist_root, profile):
-    """Write bundle-local operator notes."""
     launcher_lines = "\n".join(
-        "  ./{0} --help".format(name) for name in sorted(PROFILES[profile]["launchers"])
+        f"  ./{name} --help" for name in sorted(PROFILES[profile]["launchers"])
     )
     extra_lines = ""
     if profile == "dashboard":
@@ -382,8 +442,8 @@ output, and log files are copied by deployment automation.
     )
 
 
+# Create a tar.gz archive beside the bundle directory.
 def create_tarball(dist_root):
-    """Create a tar.gz archive beside the bundle directory."""
     archive_path = dist_root.with_suffix(dist_root.suffix + ".tar.gz")
     if archive_path.exists():
         archive_path.unlink()
@@ -392,15 +452,15 @@ def create_tarball(dist_root):
     return archive_path
 
 
+# Return profile names selected by the CLI.
 def selected_profiles(profile):
-    """Return profile names selected by the CLI."""
     if profile == "all":
         return ["cli", "dashboard"]
     return [profile]
 
 
+# Resolve, validate, and return a standalone Python executable.
 def prepare_python_runtime(args, build_root):
-    """Resolve, validate, and return a standalone Python executable."""
     python_archive = (
         Path(args.python_archive).expanduser() if args.python_archive else None
     )
@@ -411,9 +471,7 @@ def prepare_python_runtime(args, build_root):
 
     if python_archive:
         if not python_archive.is_file():
-            raise SystemExit(
-                "Python archive does not exist: {0}".format(python_archive)
-            )
+            raise SystemExit(f"Python archive does not exist: {python_archive}")
         extract_archive(python_archive, build_root / "runtime")
         python_bin = find_python_bin(build_root / "runtime")
 
@@ -422,13 +480,13 @@ def prepare_python_runtime(args, build_root):
             "Provide --python-bin, --python-archive, or --download-python."
         )
     if not python_bin.is_file() or not os.access(python_bin, os.X_OK):
-        raise SystemExit("Python executable is not executable: {0}".format(python_bin))
+        raise SystemExit(f"Python executable is not executable: {python_bin}")
     validate_runtime_matches_host(python_bin)
     return python_bin
 
 
-def build_profile(profile, python_bin, dist_base, wheelhouse):
-    """Build one standalone profile."""
+# Build one standalone profile.
+def build_profile(profile, python_bin, build_root, dist_base, wheelhouse):
     dist_root = dist_base / PROFILES[profile]["dist_name"]
     shutil.rmtree(dist_root, ignore_errors=True)
     dist_root.mkdir(parents=True)
@@ -440,8 +498,15 @@ def build_profile(profile, python_bin, dist_base, wheelhouse):
     if not python3_link.exists():
         python3_link.symlink_to(bundle_python.name)
 
+    requirements_path = build_root / f"requirements-{profile}.txt"
+    export_locked_requirements(profile, requirements_path)
     ensure_pip(bundle_python, wheelhouse)
-    install_application(bundle_python, dist_root / "site-packages", profile, wheelhouse)
+    add_application_wheel(
+        bundle_python, requirements_path, build_root / f"wheel-{profile}", wheelhouse
+    )
+    install_application(
+        bundle_python, dist_root / "site-packages", requirements_path, wheelhouse
+    )
     for launcher_name, module_name in PROFILES[profile]["launchers"].items():
         write_launcher(dist_root, launcher_name, module_name)
     write_readme(dist_root, profile)
@@ -451,8 +516,8 @@ def build_profile(profile, python_bin, dist_base, wheelhouse):
     print(archive_path)
 
 
+# Run bundle build.
 def main(argv=None):
-    """Run bundle build."""
     args = build_parser().parse_args(argv)
     build_root = Path(args.build_root).resolve()
     dist_base = Path(args.dist_base).resolve()
@@ -463,7 +528,7 @@ def main(argv=None):
 
     python_bin = prepare_python_runtime(args, build_root)
     for profile in selected_profiles(args.profile):
-        build_profile(profile, python_bin, dist_base, args.wheelhouse)
+        build_profile(profile, python_bin, build_root, dist_base, args.wheelhouse)
     return 0
 
 

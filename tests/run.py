@@ -36,6 +36,7 @@ def main():
     args = parser.parse_args()
     selection = list(ESSENTIAL) if args.suite == "essential" else []
     import os
+
     import pytest
 
     os.chdir(ROOT)

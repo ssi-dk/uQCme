@@ -1,83 +1,82 @@
 """Core QC processing engine."""
 
 import logging
-import pandas as pd
-import yaml
 import re
 from pathlib import Path
-from typing import Dict, List, Any, Optional
+from typing import Any
+
+import pandas as pd
 from pandera.errors import SchemaError
+
+from .config import (
+    QCConfig,
+    RawDataInput,
+    UQCMeConfig,
+    override_data_input,
+    to_data_source,
+)
+from .exceptions import ConfigError, DataLoadError, ProcessingError, ValidationError
 from .loader import (
+    DEFAULTS_DIR,
     collect_duplicate_row_warnings,
-    get_unique_columns_from_mapping,
-    load_data_from_config,
     load_config_from_file,
+    load_data_from_source,
+    load_default_config,
     validate_run_data_frame,
 )
-from .config import UQCMeConfig, DataInput, QCConfig
-from .exceptions import ConfigError, DataLoadError, ProcessingError, ValidationError
 from .logging import setup_logging
+from .mapping import EMPTY_MAPPING, MappingConfig, load_mapping
 from .schemas import QCRulesSchema, QCTestsSchema
-from .species import SpeciesResolver, normalize_species, species_data_field
+from .species import SpeciesResolver, normalize_species
 
 logger = logging.getLogger(__name__)
 
 
-class QCProcessor:
-    """Main class for processing QC rules and generating outcomes."""
+# Describe a data override for logs without exposing a literal bearer token.
+def describe_override(override: RawDataInput) -> str:
+    if override.file is not None:
+        return f"file {override.file}"
+    return f"API {override.api_call}"
 
+
+# Main class for processing QC rules and generating outcomes.
+class QCProcessor:
+    # Initialize the QC processor with configuration.
     def __init__(
         self,
-        config_path: Optional[str] = None,
-        data_override: Optional[Dict[str, Any]] = None,
+        config_path: str | None = None,
+        data_override: RawDataInput | None = None,
     ):
-        """Initialize the QC processor with configuration."""
-        self.config = self._load_config(config_path)
+        self.config = self.load_config(config_path)
 
         if not self.config.qc:
             raise ConfigError("Invalid configuration: 'qc' section missing")
 
-        # Apply data override if provided
-        if data_override:
-            # Merge with existing data config so auth-related settings are
-            # preserved unless explicitly overridden.
-            existing_data_config = self.config.qc.input.data
-            if isinstance(existing_data_config, DataInput):
-                merged_override = {
-                    **existing_data_config.model_dump(exclude_none=True),
-                    **data_override,
-                }
-            elif isinstance(existing_data_config, dict):
-                merged_override = {**existing_data_config, **data_override}
-            elif isinstance(existing_data_config, str):
-                merged_override = {"file": existing_data_config, **data_override}
-            else:
-                merged_override = data_override
-
-            # Convert override dict to DataInput model
-            self.config.qc.input.data = DataInput(**merged_override)
-            logger.info(f"Data source overridden: {data_override}")
+        if data_override is not None:
+            self.config.qc.input.data = override_data_input(
+                self.config.qc.input.data, data_override
+            )
+            logger.info("Data source overridden: %s", describe_override(data_override))
 
         self.logger = setup_logging(str(self.config.log.file))
         self.run_data: pd.DataFrame = pd.DataFrame()
         self.qc_rules: pd.DataFrame = pd.DataFrame()
         self.qc_tests: pd.DataFrame = pd.DataFrame()
-        self.mapping: Dict[str, Any] = {}
+        self.mapping: MappingConfig = EMPTY_MAPPING
         self.species_resolver = SpeciesResolver.from_mapping(self.mapping)
-        self.qc_overrides: Dict[str, Any] = {}
         self.results: pd.DataFrame = pd.DataFrame()
         self.warnings: set = set()  # Collect unique warnings
         self.skipped_rules: set = set()  # Collect unique skipped rules
 
+    # Get QC configuration, ensuring it exists.
     @property
     def qc_config(self) -> QCConfig:
-        """Get QC configuration, ensuring it exists."""
         if not self.config.qc:
             raise ConfigError("QC config missing")
         return self.config.qc
 
-    def _load_config(self, config_path: Optional[str]) -> UQCMeConfig:
-        """Load configuration from YAML file or use defaults."""
+    # Load configuration from YAML file or use defaults.
+    def load_config(self, config_path: str | None) -> UQCMeConfig:
         if config_path:
             try:
                 config = load_config_from_file(config_path)
@@ -86,37 +85,18 @@ class QCProcessor:
             except Exception as e:
                 raise ConfigError(f"Error loading config: {e}")
         else:
-            return self._get_default_config()
+            return self.get_default_config()
 
-    def _get_default_config(self) -> UQCMeConfig:
-        """Get default configuration using bundled files."""
-        # defaults are in ../defaults relative to this file
-        defaults_dir = Path(__file__).parent.parent / "defaults"
-        config_path = defaults_dir / "config.yaml"
-
-        print(f"✓ Using default configuration from {defaults_dir}")
-
+    # Get default configuration using bundled files.
+    def get_default_config(self) -> UQCMeConfig:
+        print(f"✓ Using default configuration from {DEFAULTS_DIR}")
         try:
-            config = load_config_from_file(str(config_path))
+            return load_default_config()
         except Exception as e:
             raise ConfigError(f"Error loading default config: {e}")
 
-        # Update paths to point to the defaults directory if local files
-        # don't exist
-        if config.qc and config.qc.input:
-            inp = config.qc.input
-            # Update mapping, rules, tests to absolute paths in defaults dir
-            if not Path(inp.mapping).exists():
-                inp.mapping = str(defaults_dir / Path(inp.mapping).name)
-            if not Path(inp.qc_rules).exists():
-                inp.qc_rules = str(defaults_dir / Path(inp.qc_rules).name)
-            if not Path(inp.qc_tests).exists():
-                inp.qc_tests = str(defaults_dir / Path(inp.qc_tests).name)
-
-        return config
-
+    # Load all input files specified in configuration.
     def load_input_files(self):
-        """Load all input files specified in configuration."""
         try:
             self.load_reference_data()
             self.load_run_data()
@@ -124,16 +104,16 @@ class QCProcessor:
             self.logger.error(f"✗ Error loading files: {e}")
             raise
 
+    # Load run data from configuration.
     def load_run_data(self):
-        """Load run data from configuration."""
-        data_config = self.qc_config.input.data
+        source = to_data_source(self.qc_config.input.data)
         # Pass mapping config for column name normalization
-        self.run_data = load_data_from_config(data_config, self.mapping)
+        self.run_data = load_data_from_source(source, self.mapping)
         self.run_data = self.prepare_run_data(self.run_data, validate_schema=False)
         self.logger.info("✓ Run data loaded: %d samples", len(self.run_data))
 
+    # Load QC rules, tests, and mapping configuration.
     def load_reference_data(self):
-        """Load QC rules, tests, and mapping configuration."""
         try:
             # Load QC rules
             rules_path = self.qc_config.input.qc_rules
@@ -162,70 +142,21 @@ class QCProcessor:
 
         # Load mapping configuration
         mapping_path = self.qc_config.input.mapping
-        with open(mapping_path, "r", encoding="utf-8") as f:
-            self.mapping = yaml.safe_load(f)
+        self.mapping = load_mapping(mapping_path)
         self.species_resolver = SpeciesResolver.from_mapping(
             self.mapping, rule_species=self.qc_rules["species"]
         )
         self.logger.info("✓ Mapping configuration loaded from %s", mapping_path)
+        self.logger.info("✓ QC overrides loaded: %s", self.mapping.qc_overrides)
 
-        # Extract and normalize QC overrides
-        self._load_qc_overrides()
-
-    def _build_field_mapping(self) -> Dict[str, str]:
-        """Build field mapping from config, treating strings as lists."""
-        field_mapping = {}
-
-        # Process each section in the mapping configuration
-        if "Sections" in self.mapping:
-            for section_name, section_data in self.mapping["Sections"].items():
-                for field_name, field_config in section_data.items():
-                    if isinstance(field_config, dict) and "QC" in field_config:
-                        qc_config = field_config["QC"]
-                        data_config = field_config.get("data", {})
-                        data_mapping = data_config.get("mapping")
-
-                        if "mapping" in qc_config and data_mapping:
-                            qc_mappings = qc_config["mapping"]
-                            # Treat string as single-item list
-                            if isinstance(qc_mappings, str):
-                                qc_mappings = [qc_mappings]
-
-                            # Map each QC field to the data field
-                            for qc_field in qc_mappings:
-                                field_mapping[qc_field] = data_mapping
-
-        return field_mapping
-
-    def _load_qc_overrides(self):
-        """Load and normalize QC override settings."""
-        self.qc_overrides = {}
-
-        if "QC_overrides" in self.mapping:
-            overrides = self.mapping["QC_overrides"]
-
-            # Process each override, converting strings to lists
-            for key, value in overrides.items():
-                if isinstance(value, str):
-                    # Convert single string to list
-                    self.qc_overrides[key] = [value]
-                elif isinstance(value, list):
-                    # Keep list as is
-                    self.qc_overrides[key] = value
-                else:
-                    # Keep other types as is (like booleans, numbers)
-                    self.qc_overrides[key] = value
-
-        self.logger.info(f"✓ QC overrides loaded: {self.qc_overrides}")
-
+    # Validate run data and collect duplicate warnings.
     def prepare_run_data(
         self, data: pd.DataFrame, *, validate_schema: bool = True
     ) -> pd.DataFrame:
-        """Validate run data and collect duplicate warnings."""
         if validate_schema:
             validate_run_data_frame(data, self.mapping)
 
-        unique_columns = set(get_unique_columns_from_mapping(self.mapping))
+        unique_columns = set(self.mapping.unique_columns())
         warning_columns = [
             column
             for column in ["sample_name"]
@@ -238,10 +169,10 @@ class QCProcessor:
 
         return data
 
-    def _apply_operator(
+    # Apply comparison operator between value and threshold.
+    def apply_operator(
         self, value: Any, operator: str, threshold: Any, field_name: str = "unknown"
     ) -> bool:
-        """Apply comparison operator between value and threshold."""
         try:
             # Handle null/None/NaN values - treat as missing data, rule fails
             if (
@@ -280,20 +211,19 @@ class QCProcessor:
             )
             return False
 
-    def _evaluate_rule(self, sample_data: pd.Series, rule: pd.Series) -> str:
-        """Evaluate a single QC rule against sample data.
-
-        Returns:
-            'PASS': Rule passed
-            'FAIL': Rule failed
-            'SKIP': Rule cannot be evaluated (missing field)
-        """
+    # Evaluate a single QC rule against sample data.
+    #
+    # Returns:
+    #     'PASS': Rule passed
+    #     'FAIL': Rule failed
+    #     'SKIP': Rule cannot be evaluated (missing field)
+    def evaluate_rule(self, sample_data: pd.Series, rule: pd.Series) -> str:
         # Get the field value from sample data
         field_name = rule["field"]
         rule_id = rule["rule_id"]
 
         # Build dynamic field mapping from configuration
-        field_mapping = self._build_field_mapping()
+        field_mapping = self.mapping.qc_field_columns()
 
         # Get the actual column name from mapping
         actual_field = field_mapping.get(field_name, field_name)
@@ -319,13 +249,13 @@ class QCProcessor:
 
         if actual_field:
             value = sample_data[actual_field]
-            if actual_field == species_data_field(self.mapping):
+            if actual_field == self.mapping.species_column:
                 value = self.species_resolver.resolve(value)
             operator = rule["operator"]
             threshold = rule["value"]
 
             # Apply the rule
-            if self._apply_operator(value, operator, threshold, actual_field):
+            if self.apply_operator(value, operator, threshold, actual_field):
                 return "PASS"
             else:
                 return "FAIL"
@@ -333,26 +263,25 @@ class QCProcessor:
             self.skipped_rules.add(rule_id)
             return "SKIP"
 
-    def _get_sample_attributes(self, sample: pd.Series) -> Dict[str, str]:
-        """Get sample attributes with defaults from QC overrides."""
+    # Get sample attributes with defaults from QC overrides.
+    def get_sample_attributes(self, sample: pd.Series) -> dict[str, str]:
         attributes = {}
 
         # Get species from sample data (strip whitespace)
-        species_val = sample.get(species_data_field(self.mapping))
+        species_val = sample.get(self.mapping.species_column)
         attributes["species"] = self.species_resolver.resolve(species_val) or ""
 
         # Get assembly_type with override default
-        default_assembly = self.qc_overrides.get("assembly_type", "short")
-        if isinstance(default_assembly, list) and default_assembly:
-            default_assembly = default_assembly[0]
-        attributes["assembly_type"] = sample.get("assembly_type", default_assembly)
+        attributes["assembly_type"] = sample.get(
+            "assembly_type", self.mapping.qc_overrides.assembly_type
+        )
 
         return attributes
 
-    def _rule_matches_criteria(
-        self, rule: pd.Series, sample_attributes: Dict[str, str]
+    # Check if a rule matches the sample criteria.
+    def rule_matches_criteria(
+        self, rule: pd.Series, sample_attributes: dict[str, str]
     ) -> bool:
-        """Check if a rule matches the sample criteria."""
         # Aliases resolve to the configured rule name before species selection.
         rule_species = normalize_species(rule["species"])
         if rule_species != "all" and not self.species_resolver.matches(
@@ -368,26 +297,25 @@ class QCProcessor:
 
         # Software filtering using overrides
         rule_software = rule["software"]
-        if "software" in self.qc_overrides:
-            allowed_software = self.qc_overrides["software"]
-            # If software is specified in rule, it must be in allowed list
-            # (case-insensitive comparison)
-            if rule_software and pd.notna(rule_software):
-                allowed_lower = [s.lower() for s in allowed_software]
-                if str(rule_software).lower() not in allowed_lower:
-                    return False
+        allowed_software = self.mapping.qc_overrides.software
+        # If software is specified in rule, it must be in allowed list
+        # (case-insensitive comparison)
+        if allowed_software is not None and rule_software and pd.notna(rule_software):
+            allowed_lower = [s.lower() for s in allowed_software]
+            if str(rule_software).lower() not in allowed_lower:
+                return False
 
         return True
 
+    # Process all samples through QC rules.
     def process_samples(self):
-        """Process all samples through QC rules."""
         self.logger.info("\n🔍 Processing samples through QC rules...")
 
         self.species_resolver = SpeciesResolver.from_mapping(
             self.mapping, rule_species=self.qc_rules["species"]
         )
         self.skipped_rules.clear()
-        field_mapping = self._build_field_mapping()
+        field_mapping = self.mapping.qc_field_columns()
         results_list = []
 
         for idx, sample in self.run_data.iterrows():
@@ -398,14 +326,14 @@ class QCProcessor:
             missing_fields = set()
 
             # Get sample attributes with defaults
-            sample_attributes = self._get_sample_attributes(sample)
+            sample_attributes = self.get_sample_attributes(sample)
 
             # Test each rule against this sample
             for _, rule in self.qc_rules.iterrows():
                 rule_id = rule["rule_id"]
 
                 # Check if rule applies to this sample
-                if not self._rule_matches_criteria(rule, sample_attributes):
+                if not self.rule_matches_criteria(rule, sample_attributes):
                     continue
 
                 actual_field = field_mapping.get(rule["field"], rule["field"])
@@ -414,7 +342,7 @@ class QCProcessor:
                     missing_fields.add(actual_field)
 
                 # Preserve pass/fail semantics and report missing inputs separately.
-                rule_result = self._evaluate_rule(sample, rule)
+                rule_result = self.evaluate_rule(sample, rule)
                 if rule_result == "PASS":
                     passed_rules.append(rule_id)
                 elif rule_result == "FAIL":
@@ -432,12 +360,12 @@ class QCProcessor:
             sample_results["missing_qc_fields"] = ",".join(sorted(missing_fields))
 
             # Determine QC outcomes
-            qc_outcomes = self._determine_qc_outcomes(failed_rules, passed_rules)
+            qc_outcomes = self.determine_qc_outcomes(failed_rules, passed_rules)
             outcome_str = ",".join(qc_outcomes) if qc_outcomes else "PASS"
             sample_results["qc_outcome"] = outcome_str
 
             # Determine QC action based on highest priority outcome
-            qc_action = self._determine_qc_action(qc_outcomes)
+            qc_action = self.determine_qc_action(qc_outcomes)
             sample_results["qc_action"] = qc_action
 
             results_list.append(sample_results)
@@ -445,21 +373,20 @@ class QCProcessor:
         self.results = pd.DataFrame(results_list)
         self.logger.info(f"✓ Processed {len(self.results)} samples")
 
-    def _determine_qc_outcomes(
-        self, failed_rules: List[str], passed_rules: List[str]
-    ) -> List[str]:
-        """Determine QC test outcomes based on failed and passed rules.
-
-        Uses two separate columns:
-        - failed_rule_conditions: comma-separated rules, OR logic (any failure triggers)
-        - passed_rule_conditions: comma-separated rules, none-failed logic
-          (none of these rules can be in failed_rules)
-
-        Both conditions must be satisfied if specified (AND between columns).
-
-        Special case: If both columns are empty/NaN, the test matches only when
-        there are no failed rules (equivalent to old 'no_failed_rules').
-        """
+    # Determine QC test outcomes based on failed and passed rules.
+    #
+    # Uses two separate columns:
+    # - failed_rule_conditions: comma-separated rules, OR logic (any failure triggers)
+    # - passed_rule_conditions: comma-separated rules, none-failed logic
+    #   (none of these rules can be in failed_rules)
+    #
+    # Both conditions must be satisfied if specified (AND between columns).
+    #
+    # Special case: If both columns are empty/NaN, the test matches only when
+    # there are no failed rules (equivalent to old 'no_failed_rules').
+    def determine_qc_outcomes(
+        self, failed_rules: list[str], passed_rules: list[str]
+    ) -> list[str]:
         outcomes = []
 
         for _, test in self.qc_tests.iterrows():
@@ -521,8 +448,8 @@ class QCProcessor:
 
         return outcomes
 
-    def _determine_qc_action(self, qc_outcomes: List[str]) -> str:
-        """Determine the action required based on highest priority outcome."""
+    # Determine the action required based on highest priority outcome.
+    def determine_qc_action(self, qc_outcomes: list[str]) -> str:
         if not qc_outcomes:
             # If no outcomes (PASS case), find the PASS action
             pass_test = self.qc_tests[self.qc_tests["outcome_id"] == "PASS"]
@@ -547,8 +474,8 @@ class QCProcessor:
 
         return action_required
 
+    # Save processing results to output file.
     def save_results(self):
-        """Save processing results to output file."""
         try:
             output_path = self.qc_config.output.results
             Path(output_path).parent.mkdir(parents=True, exist_ok=True)
@@ -558,8 +485,8 @@ class QCProcessor:
             self.logger.error(f"✗ Error saving results: {e}")
             raise ProcessingError(f"Failed to save results: {e}")
 
+    # Save warnings to output file.
     def save_warnings(self):
-        """Save warnings to output file."""
         try:
             warnings_path = self.qc_config.output.warnings
             Path(warnings_path).parent.mkdir(parents=True, exist_ok=True)
@@ -603,8 +530,8 @@ class QCProcessor:
             self.logger.error(f"✗ Error saving warnings: {e}")
             raise ProcessingError(f"Failed to save warnings: {e}")
 
+    # Print processing summary statistics.
     def print_summary(self):
-        """Print processing summary statistics."""
         self.logger.info("\n📊 Processing Summary:")
         self.logger.info(f"   Total samples processed: {len(self.results)}")
 

@@ -4,41 +4,44 @@ from pathlib import Path
 import pandas as pd
 import yaml
 
-from tests.support.dashboard import _bare_dashboard
+from tests.support.dashboard import bare_dashboard
+from uQCme.core.mapping import parse_mapping
 
 dashboard_main = importlib.import_module("uQCme.app.main")
 
 
+# Sample details should show plottable and categorical metric values.
 def test_sample_details_renders_numeric_string_quality_metrics(streamlit_stub):
-    """Sample details should show plottable and categorical metric values."""
     streamlit_stub.reset()
-    dashboard = _bare_dashboard()
-    dashboard.mapping = {
-        "Sections": {
-            "Basic": {
-                "Sample Name": {
-                    "data": {"mapping": "sample_name"},
-                    "report": {"id": True},
+    dashboard = bare_dashboard()
+    dashboard.mapping = parse_mapping(
+        {
+            "Sections": {
+                "Basic": {
+                    "Sample Name": {
+                        "data": {"mapping": "sample_name"},
+                        "report": {"id": True},
+                    },
+                    "QC Outcome": {"data": {"mapping": "qc_outcome"}},
+                    "QC Label": {
+                        "data": {"mapping": "qc_label"},
+                        "report": {"quality_metric": True},
+                    },
                 },
-                "QC Outcome": {"data": {"mapping": "qc_outcome"}},
-                "QC Label": {
-                    "data": {"mapping": "qc_label"},
-                    "report": {"quality_metric": True},
+                "Read_QC": {
+                    "Coverage": {
+                        "data": {"mapping": "coverage_x"},
+                        "QC": {"mapping": "Coverage"},
+                        "report": {"filter": True},
+                    },
+                    "Number of genomes": {
+                        "data": {"mapping": "number_of_genomes"},
+                        "QC": {"mapping": "number_of_genomes"},
+                    },
                 },
-            },
-            "Read_QC": {
-                "Coverage": {
-                    "data": {"mapping": "coverage_x"},
-                    "QC": {"mapping": "Coverage"},
-                    "report": {"filter": True},
-                },
-                "Number of genomes": {
-                    "data": {"mapping": "number_of_genomes"},
-                    "QC": {"mapping": "number_of_genomes"},
-                },
-            },
+            }
         }
-    }
+    )
     data = pd.DataFrame(
         [
             {
@@ -63,67 +66,75 @@ def test_sample_details_renders_numeric_string_quality_metrics(streamlit_stub):
 
 def test_sample_details_resolves_detected_species_from_mapping():
     # The default mapping names the detected species source rMLST_match.
-    dashboard = _bare_dashboard()
-    dashboard.mapping = {
-        "Sections": {
-            "QC_metrics": {
-                "Expected species": {
-                    "data": {"mapping": "rMLST_match"},
+    dashboard = bare_dashboard()
+    dashboard.mapping = parse_mapping(
+        {
+            "Sections": {
+                "QC_metrics": {
+                    "Expected species": {
+                        "data": {"mapping": "rMLST_match"},
+                    }
                 }
             }
         }
-    }
+    )
 
-    assert dashboard._get_detected_species_field() == "rMLST_match"
+    assert dashboard.get_detected_species_field() == "rMLST_match"
 
 
 def test_species_aliases_are_loaded_from_mapping_yaml():
     # Species aliases are read from the maintained YAML mapping.
-    dashboard = _bare_dashboard()
+    dashboard = bare_dashboard()
     mapping_path = Path(__file__).parents[1] / "data" / "mapping.yaml"
-    dashboard.mapping = yaml.safe_load(mapping_path.read_text(encoding="utf-8"))
+    dashboard.mapping = parse_mapping(
+        yaml.safe_load(mapping_path.read_text(encoding="utf-8"))
+    )
 
-    assert dashboard._get_species_aliases()["Klebsiella pneumoniae"] == [
-        "K. pneumoniae"
-    ]
-    assert dashboard._species_values_match("K. pneumoniae", "Klebsiella pneumoniae")
-    assert not dashboard._species_values_match("Klebsiella", "Klebsiella pneumoniae")
+    assert dashboard.get_species_aliases()["Klebsiella pneumoniae"] == (
+        "K. pneumoniae",
+    )
+    assert dashboard.species_values_match("K. pneumoniae", "Klebsiella pneumoniae")
+    assert not dashboard.species_values_match("Klebsiella", "Klebsiella pneumoniae")
 
 
 def test_curated_species_aliases_match_detected_values():
     # Every curated alias should be accepted by the Sample Details comparison.
-    dashboard = _bare_dashboard()
+    dashboard = bare_dashboard()
     mapping_path = Path(__file__).parents[1] / "data" / "mapping.yaml"
-    dashboard.mapping = yaml.safe_load(mapping_path.read_text(encoding="utf-8"))
+    dashboard.mapping = parse_mapping(
+        yaml.safe_load(mapping_path.read_text(encoding="utf-8"))
+    )
 
-    for provided, detected_values in dashboard._get_species_aliases().items():
+    for provided, detected_values in dashboard.get_species_aliases().items():
         for detected in detected_values:
-            assert dashboard._species_values_match(provided, detected)
+            assert dashboard.species_values_match(provided, detected)
 
 
 def test_sample_details_renders_detected_species_match_status(streamlit_stub):
     # Every filtered sample gets a compact green or red detected-species row.
     streamlit_stub.reset()
-    dashboard = _bare_dashboard()
-    dashboard.mapping = {
-        "SpeciesAliases": {
-            "Yersinia enterocolitica": ["Yersinia"],
-            "Shigella sonnei": ["S. sonnei"],
-            "Salmonella enterica": ["Salmonella"],
-        },
-        "Sections": {
-            "Basic": {
-                "Sample Name": {
-                    "data": {"mapping": "sample_name"},
-                    "report": {"id": True},
-                },
-                "Provided Species": {"data": {"mapping": "species"}},
-                "Expected species": {
-                    "data": {"mapping": "rMLST_match"},
-                },
-            }
-        },
-    }
+    dashboard = bare_dashboard()
+    dashboard.mapping = parse_mapping(
+        {
+            "SpeciesAliases": {
+                "Yersinia enterocolitica": ["Yersinia"],
+                "Shigella sonnei": ["S. sonnei"],
+                "Salmonella enterica": ["Salmonella"],
+            },
+            "Sections": {
+                "Basic": {
+                    "Sample Name": {
+                        "data": {"mapping": "sample_name"},
+                        "report": {"id": True},
+                    },
+                    "Provided Species": {"data": {"mapping": "species"}},
+                    "Expected species": {
+                        "data": {"mapping": "rMLST_match"},
+                    },
+                }
+            },
+        }
+    )
     data = pd.DataFrame(
         [
             {
@@ -191,7 +202,7 @@ def test_sample_details_renders_detected_species_match_status(streamlit_stub):
 
 def test_sample_sort_is_natural_case_insensitive_and_stable():
     # Sample ordering should handle numeric suffixes and equivalent names.
-    dashboard = _bare_dashboard()
+    dashboard = bare_dashboard()
     data = pd.DataFrame(
         [
             {"sample_name": "Sample-10", "source_order": 0},
@@ -203,7 +214,7 @@ def test_sample_sort_is_natural_case_insensitive_and_stable():
         ]
     )
 
-    sorted_data = dashboard._sort_samples_naturally(data)
+    sorted_data = dashboard.sort_samples_naturally(data)
 
     assert list(sorted_data["sample_name"]) == [
         "Sample-1",
@@ -219,7 +230,7 @@ def test_sample_sort_is_natural_case_insensitive_and_stable():
 
 def test_sample_sort_preserves_order_without_sample_name():
     # Datasets without the canonical sample name should remain unchanged.
-    dashboard = _bare_dashboard()
+    dashboard = bare_dashboard()
     data = pd.DataFrame(
         [
             {"sample_id": "ID-2"},
@@ -227,7 +238,7 @@ def test_sample_sort_preserves_order_without_sample_name():
         ]
     )
 
-    sorted_data = dashboard._sort_samples_naturally(data)
+    sorted_data = dashboard.sort_samples_naturally(data)
 
     assert list(sorted_data["sample_id"]) == ["ID-2", "ID-1"]
     assert sorted_data is not data
@@ -236,27 +247,29 @@ def test_sample_sort_preserves_order_without_sample_name():
 def test_sample_details_renders_navigation_and_every_filtered_sample(streamlit_stub):
     # Sample Details should render one linked section for every filtered row.
     streamlit_stub.reset()
-    dashboard = _bare_dashboard()
-    dashboard.mapping = {
-        "Sections": {
-            "Basic": {
-                "Sample Name": {
-                    "data": {"mapping": "sample_name"},
-                    "report": {"id": True},
-                },
-                "Species": {
-                    "data": {"mapping": "species"},
-                    "QC": {"mapping": "species"},
-                },
-                "QC Outcome": {"data": {"mapping": "qc_outcome"}},
-                "QC Action": {"data": {"mapping": "qc_action"}},
-                "Q30 fraction": {
-                    "data": {"mapping": "observed_q30"},
-                    "QC": {"mapping": "q30_fraction"},
-                },
+    dashboard = bare_dashboard()
+    dashboard.mapping = parse_mapping(
+        {
+            "Sections": {
+                "Basic": {
+                    "Sample Name": {
+                        "data": {"mapping": "sample_name"},
+                        "report": {"id": True},
+                    },
+                    "Species": {
+                        "data": {"mapping": "species"},
+                        "QC": {"mapping": "species"},
+                    },
+                    "QC Outcome": {"data": {"mapping": "qc_outcome"}},
+                    "QC Action": {"data": {"mapping": "qc_action"}},
+                    "Q30 fraction": {
+                        "data": {"mapping": "observed_q30"},
+                        "QC": {"mapping": "q30_fraction"},
+                    },
+                }
             }
         }
-    }
+    )
     dashboard.qc_rules = pd.DataFrame(
         [
             {
@@ -291,7 +304,7 @@ def test_sample_details_renders_navigation_and_every_filtered_sample(streamlit_s
         ]
     )
 
-    dashboard.render_sample_details_tab(dashboard._sort_samples_naturally(data))
+    dashboard.render_sample_details_tab(dashboard.sort_samples_naturally(data))
 
     navigation_html, navigation_kwargs = next(
         (message, kwargs)
@@ -339,16 +352,16 @@ def test_sample_details_renders_navigation_and_every_filtered_sample(streamlit_s
 
 def test_failed_rule_description_falls_back_without_rule_definition():
     # Unresolvable rule IDs should remain visible instead of hiding a failure.
-    dashboard = _bare_dashboard()
+    dashboard = bare_dashboard()
 
-    description = dashboard._format_failed_rule("UNKNOWN1", pd.Series(dtype=object))
+    description = dashboard.format_failed_rule("UNKNOWN1", pd.Series(dtype=object))
 
     assert description == "UNKNOWN1 (rule definition unavailable)"
 
 
 def test_failed_rule_description_handles_missing_observed_value():
     # API data may contain a failed rule without carrying its source metric.
-    dashboard = _bare_dashboard()
+    dashboard = bare_dashboard()
     dashboard.qc_rules = pd.DataFrame(
         [
             {
@@ -361,7 +374,7 @@ def test_failed_rule_description_handles_missing_observed_value():
         ]
     )
 
-    description = dashboard._format_failed_rule(
+    description = dashboard.format_failed_rule(
         "RULE1", pd.Series({"sample_name": "Sample-1"})
     )
 
@@ -370,7 +383,7 @@ def test_failed_rule_description_handles_missing_observed_value():
 
 def test_sample_details_navigation_columns_come_from_config(streamlit_stub):
     streamlit_stub.reset()
-    dashboard = _bare_dashboard()
+    dashboard = bare_dashboard()
 
     dashboard.config.app.dashboard.sample_details.index_columns = [
         "sample_name",
@@ -378,29 +391,31 @@ def test_sample_details_navigation_columns_come_from_config(streamlit_stub):
         "qc_action",
     ]
 
-    dashboard.mapping = {
-        "Sections": {
-            "Basic": {
-                "Sample Name": {
-                    "data": {"mapping": "sample_name"},
-                    "report": {
-                        "id": True,
-                        "label": "Configured <sample>",
+    dashboard.mapping = parse_mapping(
+        {
+            "Sections": {
+                "Basic": {
+                    "Sample Name": {
+                        "data": {"mapping": "sample_name"},
+                        "report": {
+                            "id": True,
+                            "label": "Configured <sample>",
+                        },
                     },
                 },
-            },
-            "Read_QC": {
-                "Action": {
-                    "data": {"mapping": "qc_action"},
-                    "report": {"label": "Disposition"},
+                "Read_QC": {
+                    "Action": {
+                        "data": {"mapping": "qc_action"},
+                        "report": {"label": "Disposition"},
+                    },
+                    "Coverage": {
+                        "data": {"mapping": "coverage_x"},
+                        "report": {"label": "Read depth"},
+                    },
                 },
-                "Coverage": {
-                    "data": {"mapping": "coverage_x"},
-                    "report": {"label": "Read depth"},
-                },
-            },
+            }
         }
-    }
+    )
 
     data = pd.DataFrame(
         [
@@ -440,18 +455,20 @@ def test_sample_details_escapes_values_and_disambiguates_duplicate_anchors(
 ):
     # Data values must not become HTML, and every row needs a unique target.
     streamlit_stub.reset()
-    dashboard = _bare_dashboard()
-    dashboard.mapping = {
-        "Sections": {
-            "Basic": {
-                "Sample Name": {
-                    "data": {"mapping": "sample_name"},
-                    "report": {"id": True},
-                },
-                "Species": {"QC": {"mapping": "species"}},
+    dashboard = bare_dashboard()
+    dashboard.mapping = parse_mapping(
+        {
+            "Sections": {
+                "Basic": {
+                    "Sample Name": {
+                        "data": {"mapping": "sample_name"},
+                        "report": {"id": True},
+                    },
+                    "Species": {"QC": {"mapping": "species"}},
+                }
             }
         }
-    }
+    )
     data = pd.DataFrame(
         [
             {
@@ -480,24 +497,26 @@ def test_sample_details_escapes_values_and_disambiguates_duplicate_anchors(
 def test_sample_details_preserves_empty_and_missing_id_warnings(streamlit_stub):
     # Existing validation messages should remain distinct after the refactor.
     streamlit_stub.reset()
-    dashboard = _bare_dashboard()
-    dashboard.mapping = {
-        "Sections": {
-            "Basic": {
-                "Sample Name": {
-                    "data": {"mapping": "sample_name"},
-                    "report": {"id": True},
+    dashboard = bare_dashboard()
+    dashboard.mapping = parse_mapping(
+        {
+            "Sections": {
+                "Basic": {
+                    "Sample Name": {
+                        "data": {"mapping": "sample_name"},
+                        "report": {"id": True},
+                    }
                 }
             }
         }
-    }
+    )
 
     dashboard.render_sample_details_tab(pd.DataFrame(columns=["sample_name"]))
 
     assert streamlit_stub.warning_calls == ["No samples match the current filters."]
 
     streamlit_stub.reset()
-    dashboard.mapping = {}
+    dashboard.mapping = parse_mapping({})
     dashboard.render_sample_details_tab(pd.DataFrame(columns=["sample_name"]))
 
     assert streamlit_stub.warning_calls == ["No ID field configured in mapping."]

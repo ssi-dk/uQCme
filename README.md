@@ -55,45 +55,46 @@ The tool handles specific QC rules for the following species (as defined in the 
 
 ## Installation
 
+### Standalone bundles
+
+Each release on the
+[GitHub Releases page](https://github.com/ssi-dk/uQCme/releases) carries
+relocatable Linux bundles for x86-64 and aarch64. They include their own Python
+runtime and need no Python installation on the target:
+
+```text
+uqcme-cli-standalone-linux-<arch>.tar.gz        # uqcme
+uqcme-dashboard-standalone-linux-<arch>.tar.gz  # uqcme, uqcme-dashboard, uqcme-dashboard-smoke
+```
+
+Every bundle has a `.sha256` file. Check the download against it, then
+extract and run the launchers from the bundle directory:
+
+```bash
+sha256sum -c uqcme-cli-standalone-linux-x86_64.tar.gz.sha256
+tar -xzf uqcme-cli-standalone-linux-x86_64.tar.gz
+./uqcme-cli-standalone/uqcme --help
+```
+
+### From Source
+
 Use pip 26.2.2 or newer. For an existing environment, follow the
 [Python security advisory's verified bootstrap](https://discuss.python.org/t/information-for-python-users-regarding-emudhra-emsign-ca-certificate-security-incident/109576)
 before installing packages. Application dependencies require certifi 2026.10.19
 or newer; pip's bundled certificates require updating pip separately.
 
-### From PyPI
-
-**Core only (shared logic):**
-```bash
-pip install uqcme
-```
-
-**CLI only:**
-```bash
-pip install uqcme[cli]
-```
-
-**Dashboard/App only:**
-```bash
-pip install uqcme[app]
-```
-
-**Full installation (CLI + Web Dashboard):**
-```bash
-pip install uqcme[all]
-```
-
-### From Source
-
 ```bash
 git clone https://github.com/ssi-dk/uQCme.git
 cd uQCme
 
-# Core only
+# Core and CLI only
 pip install .
 
-# Full installation
+# With the web dashboard
 pip install ".[all]"
 ```
+
+For development, use `uv sync` instead; see [Development](#development).
 
 ## Usage
 
@@ -184,6 +185,59 @@ The tool is driven by a `config.yaml` file. This file defines:
 *   `QC_rules.tsv`: Defines the specific thresholds and checks for each species. (default values originally from https://www.pathogensurveillance.net/resources/quality/ and https://happykhan.github.io/qualibact/)
 *   `QC_tests.tsv`: Defines how rule failures translate into overall QC outcomes.
 
+**Mapping file**
+
+`mapping.yaml` is validated when it is loaded; unknown keys and wrong value
+types are errors. Each field under `Sections.<section>` accepts:
+
+```yaml
+Sections:
+  Basic:
+    Sample:                    # display name
+      data:
+        mapping: sample_name   # column in the run data
+        unique: true           # values must not repeat
+      QC:
+        mapping: ["Sample"]    # name or names used in QC_rules.tsv
+        description: "..."
+      report:
+        id: true               # sample identifier (at most one field)
+        species: true          # provided species (at most one field)
+        filter: true           # offer a sidebar filter
+        hidden: true           # hide by default (also allowed on the field)
+        unique: true
+        quality_metric: true   # force inclusion in (false: exclusion from) plots
+        label: "Sample ID"
+        description: "..."
+```
+
+The top level also accepts `SpeciesAliases` (see `docs/species-mapping.md`)
+and `QC_overrides` with `software` (a name or list) and `assembly_type`. A QC
+name may only be mapped from one data column.
+
+Some older keys never had an effect: top-level `qc_rules_file`,
+`qc_judgement_file` and `FilteringSections`, `report.priority_coloring`,
+`report.outcome`, `report.action`, field-level `QC.software` and
+`QC.assembly_type`, and boolean section entries such as `unmapped: true`.
+They still load, with a warning naming them, and can be removed.
+
+**Data source**
+
+`qc.input.data` and `app.input.data` each set exactly one of `file` or
+`api_call`. A key that is present counts as set, even when its value is `""`,
+so omit unused keys instead of leaving them empty. Unknown keys are rejected.
+
+```yaml
+qc:
+  input:
+    data:
+      file: "run_data.tsv"
+```
+
+The API-only keys `api_query_params`, `api_bearer_token`,
+`api_bearer_token_env` and `api_headers` are only accepted alongside
+`api_call`.
+
 **Bearer token for `api_call`**
 
 The default `config.yaml` runs locally from synthetic files. Run the CLI first
@@ -191,7 +245,7 @@ to generate its dashboard input. API input is opt-in; `config.api.test.yaml`
 provides a separate integration example.
 
 When `qc.input.data.api_call` or `app.input.data.api_call` requires bearer auth,
-configure one of:
+configure at most one of `api_bearer_token_env` or `api_bearer_token`:
 - `api_bearer_token_env` (recommended): environment variable name containing the token
 - `api_bearer_token`: raw token in config file
 - `api_query_params`: URL query params to forward (for example `project_id`)
@@ -207,6 +261,12 @@ app:
         - seqSamples
       # api_bearer_token: "plain-text-token"  # avoid in shared files
 ```
+
+**TLS certificates for `api_call`**
+
+API requests always verify the server's TLS certificate. If the API uses a
+private certificate authority, set the `REQUESTS_CA_BUNDLE` environment
+variable to a PEM file containing its CA certificate.
 
 **Config-driven sample API action buttons**
 
@@ -229,7 +289,7 @@ app:
 
 When users select samples in the Data Preview table and click the configured
 button, uQCme sends the selected `value_field` values to `api_call`.
-For authenticated button actions, configure one of:
+For authenticated button actions, configure at most one of the two token keys:
 - `api_bearer_token_env` (recommended): environment variable name containing the token
 - `api_bearer_token`: raw token in config file
 - `headers`: optional additional request headers
@@ -352,12 +412,12 @@ Detailed log of rule evaluation issues:
 ### Standalone Bundles
 
 uQCme can build relocatable `python-build-standalone` bundles for deployment
-targets where installing Python packages directly is undesirable. Build Linux
-release artifacts on Linux so the embedded Python runtime matches the target
-host.
+targets where installing Python packages directly is undesirable. The build
+downloads a Python runtime for the build host's architecture, so build each
+Linux architecture on a Linux host of that architecture.
 
 ```bash
-pixi run build-standalone
+uv run python scripts/build_python_standalone_bundle.py --download-python --profile all
 ```
 
 The build writes both profiles:
@@ -368,11 +428,14 @@ packaging/dist/uqcme-dashboard-standalone.tar.gz
 ```
 
 The CLI bundle exposes `uqcme`. The dashboard bundle exposes `uqcme`,
-`uqcme-dashboard`, and `uqcme-dashboard-smoke`. Release builds publish:
+`uqcme-dashboard`, and `uqcme-dashboard-smoke`. Release builds publish each
+bundle for x86-64 and aarch64, each with a `.sha256` file:
 
 ```text
 uqcme-cli-standalone-linux-x86_64.tar.gz
+uqcme-cli-standalone-linux-aarch64.tar.gz
 uqcme-dashboard-standalone-linux-x86_64.tar.gz
+uqcme-dashboard-standalone-linux-aarch64.tar.gz
 ```
 
 Use the smoke command to validate a dashboard runtime:
@@ -402,18 +465,20 @@ FAIL_CUSTOM	Fail - Custom QC	Custom quality control failed	3		CUSTOM1,CUSTOM2	re
 
 ## Development
 
-This project uses [pixi](https://prefix.dev/) for dependency management and development workflow.
+This project uses [uv](https://docs.astral.sh/uv/) for dependency management.
+`pyproject.toml` declares the dependencies and `uv.lock` pins them.
 
-To set up the development environment:
+To set up the development environment, with the dashboard dependencies and
+the test, lint and build tools:
 
 ```bash
-pixi install
+uv sync
 ```
 
 To run tests:
 
 ```bash
-pixi run pytest
+uv run pytest
 ```
 
 ### Project Structure
@@ -444,8 +509,10 @@ uQCme/
 ### Running Tests
 
 ```bash
-python -m pytest tests/
+uv run pytest
 ```
+
+See `tests/README.md` for the test selections.
 
 ### Contributing
 

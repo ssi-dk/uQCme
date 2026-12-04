@@ -7,7 +7,6 @@ app:
     port: 8501
   input:
     data:
-      file: ""
       api_call: "http://127.0.0.1:8000/api/v1/uQCme?project_id=uSymph"
       api_bearer_token_env: "UQCME_API_TOKEN"
       api_query_params:

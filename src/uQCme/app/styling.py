@@ -1,8 +1,9 @@
-from typing import Any, Iterable, Mapping, Optional
+from collections.abc import Iterable, Mapping
+from typing import Any
 
 from uQCme.core.config import UIStylingConfig
+from uQCme.core.mapping import MappingConfig
 from uQCme.core.species import SpeciesResolver, normalize_species
-
 
 MISSING_SPECIES_LABEL = "Missing species"
 MISSING_SPECIES_TABLE_LABEL = "—"
@@ -19,14 +20,18 @@ class SpeciesSupportStyling:
         self,
         config: UIStylingConfig,
         supported_species: Iterable[str],
-        species_aliases: Optional[Mapping[str, Iterable[str]]] = None,
+        species_aliases: Mapping[str, Iterable[str]] | None = None,
     ):
         self.config = config
         supported_species = tuple(supported_species)
+        aliases = {} if species_aliases is None else species_aliases
         self.resolver = SpeciesResolver.from_mapping(
-            {"SpeciesAliases": species_aliases or {}}, rule_species=supported_species
+            MappingConfig(
+                species_aliases={name: tuple(alias) for name, alias in aliases.items()}
+            ),
+            rule_species=supported_species,
         )
-        self._supported_species = {
+        self.supported_species = {
             normalize_species(self.resolver.resolve(value))
             for value in supported_species
             if normalize_species(value) not in (None, "all")
@@ -41,7 +46,7 @@ class SpeciesSupportStyling:
             return MISSING_SPECIES
 
         normalized_value = normalize_species(self.resolver.resolve(value))
-        if normalized_value in self._supported_species:
+        if normalized_value in self.supported_species:
             return SUPPORTED_SPECIES
         return UNSUPPORTED_SPECIES
 
@@ -69,13 +74,13 @@ class SpeciesSupportStyling:
                 f"{self.config.unsupported_species_color_dark});"
             )
 
-        red, green, blue = _hex_to_rgb(self.config.missing_species_color)
+        red, green, blue = hex_to_rgb(self.config.missing_species_color)
         opacity = self.config.missing_species_opacity
         return f"background-color: rgba({red}, {green}, {blue}, {opacity});"
 
 
 # Convert validated six-digit hex colors for translucent missing-cell styling.
-def _hex_to_rgb(color: str) -> tuple[int, int, int]:
+def hex_to_rgb(color: str) -> tuple[int, int, int]:
     return (
         int(color[1:3], 16),
         int(color[3:5], 16),

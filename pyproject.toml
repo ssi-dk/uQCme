@@ -2,11 +2,6 @@
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
-[tool.automation.standalone]
-task = "build-standalone"
-path = "packaging/dist/uqcme-dashboard-standalone.tar.gz"
-launcher = "uqcme"
-
 [project]
 name = "uQCme"
 dynamic = ["version"]
@@ -52,12 +47,16 @@ all = [
     "plotly>=5.15.0",
     "openpyxl>=3.0.0",
 ]
-# Development dependencies
+
+# Tools for tests, linting and standalone bundle builds. `uv sync` installs
+# this group by default; the project itself is included with the app extra so
+# the dashboard tests can run.
+[dependency-groups]
 dev = [
-    "streamlit>=1.28.0",
-    "plotly>=5.15.0",
-    "openpyxl>=3.0.0",
-    "pytest>=9.0.0",
+    "uQCme[app]",
+    "pytest>=9.0.1,<10",
+    "ruff>=0.17,<0.18",
+    "getpybs>=0.1.0",
 ]
 
 [project.scripts]
@@ -90,3 +89,23 @@ markers = [
     "standalone: standalone packaging tests and bundle checks",
     "dashboard_smoke: dashboard process startup and HTTP smoke tests",
 ]
+
+# Ruff's default rule set changes between minor versions, so require the
+# range the dev dependency group pins and update both together.
+[tool.ruff]
+required-version = ">=0.17,<0.18"
+target-version = "py312"
+
+# Existing findings that need more than a mechanical fix. Listed per file so
+# new code is still checked; remove an entry once its file is cleaned up.
+[tool.ruff.lint.per-file-ignores]
+# The package name is public API; renaming it would break every import.
+"src/uQCme/**/__init__.py" = ["N999"]
+# Catch-all handlers (BLE001) and silently ignored errors (S110). Narrowing
+# each one means deciding which errors to handle there.
+"scripts/build_python_standalone_bundle.py" = ["BLE001"]
+"src/uQCme/app/main.py" = ["BLE001", "S110"]
+"src/uQCme/app/report_export.py" = ["BLE001", "S110"]
+"src/uQCme/cli/main.py" = ["BLE001"]
+"src/uQCme/core/engine.py" = ["BLE001"]
+"src/uQCme/core/loader.py" = ["BLE001"]

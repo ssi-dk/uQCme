@@ -3,22 +3,23 @@ Custom exceptions for uQCme.
 """
 
 
+# Base exception for all uQCme errors.
 class UQCMeError(Exception):
-    """Base exception for all uQCme errors."""
+    pass
 
 
+# Raised when there is an issue with the configuration.
 class ConfigError(UQCMeError):
-    """Raised when there is an issue with the configuration."""
+    pass
 
 
+# Raised when there is an issue loading data or files.
 class DataLoadError(UQCMeError):
-    """Raised when there is an issue loading data or files."""
-
     def __init__(
         self,
         message: str,
-        error_type: str = None,
-        status_code: int = None,
+        error_type: str | None = None,
+        status_code: int | None = None,
         debug_info=None,
     ):
         super().__init__(message)
@@ -27,9 +28,11 @@ class DataLoadError(UQCMeError):
         self.debug_info = debug_info
 
 
+# Raised when data validation fails.
 class ValidationError(UQCMeError):
-    """Raised when data validation fails."""
+    pass
 
 
+# Raised when an error occurs during QC processing.
 class ProcessingError(UQCMeError):
-    """Raised when an error occurs during QC processing."""
+    pass

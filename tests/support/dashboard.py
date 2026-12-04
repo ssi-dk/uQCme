@@ -1,25 +1,27 @@
-import pandas as pd
 import types
+
+import pandas as pd
 import yaml
+
 from uQCme import app
 from uQCme.core.config import UQCMeConfig
+from uQCme.core.mapping import parse_mapping
 
 
+# Lightweight stub of the streamlit API used in QCDashboard.
 class StreamlitStub(types.ModuleType):
-    """Lightweight stub of the streamlit API used in QCDashboard."""
-
     def __init__(self):
         super().__init__("streamlit")
         self.sidebar = types.SimpleNamespace()
-        self.sidebar.container = self._sidebar_container
-        self.sidebar.header = self._sidebar_header
-        self.sidebar.subheader = self._sidebar_subheader
-        self.sidebar.markdown = self._sidebar_markdown
+        self.sidebar.container = self.sidebar_container
+        self.sidebar.header = self.sidebar_header
+        self.sidebar.subheader = self.sidebar_subheader
+        self.sidebar.markdown = self.sidebar_markdown
         self.sidebar.button = lambda *args, **kwargs: False
-        self.sidebar.slider = self._sidebar_slider
-        self.sidebar.selectbox = self._sidebar_selectbox
-        self.sidebar.text_input = self._sidebar_text_input
-        self.sidebar.columns = lambda n: [_ContextStub() for _ in range(n)]
+        self.sidebar.slider = self.sidebar_slider
+        self.sidebar.selectbox = self.sidebar_selectbox
+        self.sidebar.text_input = self.sidebar_text_input
+        self.sidebar.columns = lambda n: [ContextStub() for _ in range(n)]
         self.column_config = types.SimpleNamespace(
             NumberColumn=lambda *args, **kwargs: ("number", args, kwargs),
             CheckboxColumn=lambda *args, **kwargs: ("checkbox", args, kwargs),
@@ -37,8 +39,8 @@ class StreamlitStub(types.ModuleType):
         self.markdown_calls = []
         self.dataframe_calls = []
         self.data_editor_calls = []
-        self.session_state = _SessionStateStub()
-        self.query_params = _QueryParamsStub()
+        self.session_state = SessionStateStub()
+        self.query_params = QueryParamsStub()
         self.form_submitted = False
         self.clicked_button = None
 
@@ -47,7 +49,7 @@ class StreamlitStub(types.ModuleType):
 
     def form(self, *args, **kwargs):
         self.events.append("form")
-        return _ContextStub()
+        return ContextStub()
 
     def form_submit_button(self, label, **kwargs):
         self.events.append(f"form_submit_button:{label}")
@@ -86,7 +88,7 @@ class StreamlitStub(types.ModuleType):
         self.events.append("columns")
         self.columns_calls.append((spec, kwargs))
         column_count = spec if isinstance(spec, int) else len(spec)
-        return [_ButtonContextStub(self) for _ in range(column_count)]
+        return [ButtonContextStub(self) for _ in range(column_count)]
 
     def selectbox(self, label, options, index=0, **kwargs):
         self.events.append(f"selectbox:{label}")
@@ -102,13 +104,13 @@ class StreamlitStub(types.ModuleType):
 
     def pills(self, label, options, default=None, key=None, **kwargs):
         self.events.append(f"pills:{label}")
-        return self._stateful_selection(default, key)
+        return self.stateful_selection(default, key)
 
     def multiselect(self, label, options, default=None, key=None, **kwargs):
         self.events.append(f"multiselect:{label}")
-        return self._stateful_selection(default, key)
+        return self.stateful_selection(default, key)
 
-    def _stateful_selection(self, default, key):
+    def stateful_selection(self, default, key):
         if key and key in self.session_state:
             return self.session_state[key]
         selection = list(default or [])
@@ -116,25 +118,25 @@ class StreamlitStub(types.ModuleType):
             self.session_state[key] = selection
         return selection
 
-    def _sidebar_header(self, message):
+    def sidebar_header(self, message):
         self.events.append(f"sidebar.header:{message}")
 
-    def _sidebar_subheader(self, message):
+    def sidebar_subheader(self, message):
         self.events.append(f"sidebar.subheader:{message}")
 
-    def _sidebar_markdown(self, *args, **kwargs):
+    def sidebar_markdown(self, *args, **kwargs):
         self.events.append("sidebar.markdown")
 
-    def _sidebar_container(self):
-        return _InsertedContextStub(self.events, "sidebar.container", len(self.events))
+    def sidebar_container(self):
+        return InsertedContextStub(self.events, "sidebar.container", len(self.events))
 
-    def _sidebar_slider(self, *args, **kwargs):
+    def sidebar_slider(self, *args, **kwargs):
         return kwargs.get("value")
 
-    def _sidebar_selectbox(self, label, options, index=0, **kwargs):
+    def sidebar_selectbox(self, label, options, index=0, **kwargs):
         return options[index]
 
-    def _sidebar_text_input(self, *args, **kwargs):
+    def sidebar_text_input(self, *args, **kwargs):
         return kwargs.get("value", "")
 
     def json(self, payload):
@@ -144,7 +146,6 @@ class StreamlitStub(types.ModuleType):
     def dataframe(self, data, **kwargs):
         self.events.append("dataframe")
         self.dataframe_calls.append((data, kwargs))
-        return None
 
     def data_editor(self, data, **kwargs):
         self.events.append("data_editor")
@@ -155,7 +156,7 @@ class StreamlitStub(types.ModuleType):
 
     def expander(self, *args, **kwargs):
         self.events.append("expander")
-        return _ContextStub()
+        return ContextStub()
 
     def error(self, message):
         raise AssertionError(f"st.error called unexpectedly: {message}")
@@ -171,9 +172,8 @@ class StreamlitStub(types.ModuleType):
         return types.SimpleNamespace(exists=lambda: True)
 
 
-class _ContextStub:
-    """Simple context manager used by sidebar.columns stub."""
-
+# Simple context manager used by sidebar.columns stub.
+class ContextStub:
     def __enter__(self):
         return self
 
@@ -184,7 +184,7 @@ class _ContextStub:
         return None
 
 
-class _ButtonContextStub(_ContextStub):
+class ButtonContextStub(ContextStub):
     def __init__(self, streamlit):
         self.streamlit = streamlit
 
@@ -193,39 +193,36 @@ class _ButtonContextStub(_ContextStub):
         return self.streamlit.clicked_button == label
 
 
-class _InsertedContextStub(_ContextStub):
-    """Context stub that preserves the visual insertion point."""
-
+# Context stub that preserves the visual insertion point.
+class InsertedContextStub(ContextStub):
     def __init__(self, events, prefix: str, insert_index: int):
-        self._events = events
-        self._prefix = prefix
-        self._insert_index = insert_index
+        self.events = events
+        self.prefix = prefix
+        self.insert_index = insert_index
 
-    def _record(self, event: str):
-        self._events.insert(self._insert_index, event)
-        self._insert_index += 1
+    def record(self, event: str):
+        self.events.insert(self.insert_index, event)
+        self.insert_index += 1
 
     def subheader(self, message):
-        self._record(f"{self._prefix}.subheader:{message}")
+        self.record(f"{self.prefix}.subheader:{message}")
 
     def markdown(self, *args, **kwargs):
-        self._record(f"{self._prefix}.markdown")
+        self.record(f"{self.prefix}.markdown")
 
     def columns(self, n):
-        self._record(f"{self._prefix}.columns")
-        return [_ContextStub() for _ in range(n)]
+        self.record(f"{self.prefix}.columns")
+        return [ContextStub() for _ in range(n)]
 
 
-class _QueryParamsStub(dict):
-    """Dictionary-like query params stub with Streamlit-compatible API."""
-
+# Dictionary-like query params stub with Streamlit-compatible API.
+class QueryParamsStub(dict):
     def to_dict(self):
         return dict(self)
 
 
-class _SessionStateStub(dict):
-    """Dictionary with attribute access for Streamlit session state."""
-
+# Dictionary with attribute access for Streamlit session state.
+class SessionStateStub(dict):
     def __getattr__(self, name):
         try:
             return self[name]
@@ -236,16 +233,15 @@ class _SessionStateStub(dict):
         self[name] = value
 
 
+# Simple response object emulating requests.Response for tests.
 class DummyResponse:
-    """Simple response object emulating requests.Response for tests."""
-
     def __init__(self, payload, status_code: int = 200):
-        self._payload = payload
+        self.payload = payload
         self.status_code = status_code
         self.headers = {"content-type": "application/json"}
 
     def json(self):
-        return self._payload
+        return self.payload
 
     @property
     def text(self):
@@ -255,7 +251,7 @@ class DummyResponse:
         return None
 
 
-def _build_api_config(
+def build_api_config(
     tmp_path,
     test_data_paths,
     api_url: str,
@@ -288,7 +284,7 @@ def _build_api_config(
     return config_path
 
 
-def _build_dashboard_with_sample_action(
+def build_dashboard_with_sample_action(
     tmp_path,
     test_data_paths,
     sample_action: dict,
@@ -309,8 +305,8 @@ def _build_dashboard_with_sample_action(
     return app.QCDashboard(str(config_path))
 
 
-def _bare_dashboard(table_height: int = 3600, ui_styling=None):
-    """Construct a dashboard instance without loading files."""
+# Construct a dashboard instance without loading files.
+def bare_dashboard(table_height: int = 3600, ui_styling=None):
     dashboard = app.QCDashboard.__new__(app.QCDashboard)
     dashboard.config = UQCMeConfig(
         app={
@@ -324,15 +320,15 @@ def _bare_dashboard(table_height: int = 3600, ui_styling=None):
             "ui_styling": ui_styling,
         }
     )
-    dashboard.mapping = {}
+    dashboard.mapping = parse_mapping({})
     dashboard.report_mode = False
     dashboard.data = pd.DataFrame()
     dashboard.qc_rules = pd.DataFrame()
     return dashboard
 
 
-def _dashboard_with_presets():
-    dashboard = _bare_dashboard()
+def dashboard_with_presets():
+    dashboard = bare_dashboard()
 
     dashboard.config.app.dashboard.column_presets.default = "Standard"
     dashboard.config.app.dashboard.column_presets.presets = {
@@ -348,20 +344,22 @@ def _dashboard_with_presets():
         },
     }
 
-    dashboard.mapping = {
-        "Sections": {
-            "Basic": {
-                "Sample Name": {
-                    "data": {"mapping": "sample_name"},
+    dashboard.mapping = parse_mapping(
+        {
+            "Sections": {
+                "Basic": {
+                    "Sample Name": {
+                        "data": {"mapping": "sample_name"},
+                    },
                 },
-            },
-            "QC": {
-                "QC Outcome": {
-                    "data": {"mapping": "qc_outcome"},
+                "QC": {
+                    "QC Outcome": {
+                        "data": {"mapping": "qc_outcome"},
+                    },
                 },
-            },
+            }
         }
-    }
+    )
 
     dashboard.data = pd.DataFrame(
         [

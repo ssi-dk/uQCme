@@ -4,20 +4,21 @@ on:
   pull_request:
     branches: [ "main" ]
 
+permissions:
+  contents: read
+
+# Ruff comes from uv.lock, so CI lints with the same version as local runs.
 jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: astral-sh/ruff-action@v3
-        with:
-          version: "0.15.x"
+      - uses: astral-sh/setup-uv@v10
+      - run: uv run --locked ruff check .
 
   format:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: astral-sh/ruff-action@v3
-        with:
-          version: "0.15.x"
-          args: 'format --check'
+      - uses: astral-sh/setup-uv@v10
+      - run: uv run --locked ruff format --check .

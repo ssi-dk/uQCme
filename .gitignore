@@ -167,8 +167,6 @@ cython_debug/
 .vscode/
 *.code-workspace
 
-# pixi environments
-.pixi
 
 # OS generated files
 .DS_Store

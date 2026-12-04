@@ -9,7 +9,6 @@ from pathlib import Path
 import pandas as pd
 import yaml
 
-
 REPOSITORY_ROOT = Path(__file__).parents[2]
 NEW_DATA_PATH = REPOSITORY_ROOT / "input/example/run_data_new_schema.tsv"
 NEW_OUTPUT_PATH = REPOSITORY_ROOT / "tests/fixtures/new_schema_example_run_data.tsv"
@@ -18,7 +17,7 @@ COLUMNS_PATH = REPOSITORY_ROOT / "tests/fixtures/new_schema_columns.txt"
 GENERATOR_PATH = REPOSITORY_ROOT / "tests/fixtures/generate_new_schema_fixture.py"
 
 
-def _manifest_columns() -> list[str]:
+def manifest_columns() -> list[str]:
     return [
         line.strip()
         for line in COLUMNS_PATH.read_text(encoding="utf-8").splitlines()
@@ -34,7 +33,7 @@ def test_new_schema_fixture_matches_public_manifest_and_legacy_samples():
         REPOSITORY_ROOT / "tests/uQCme_example_run_data.tsv", sep="\t"
     )
 
-    assert list(new_data.columns) == _manifest_columns()
+    assert list(new_data.columns) == manifest_columns()
     assert len(new_data) == len(old_data)
     assert new_data["sample_name"].tolist() == old_data["sample_name"].tolist()
     assert "rMLST_match" not in legacy_output.columns
@@ -138,7 +137,7 @@ def test_new_schema_qc_engine_maps_species_rules_to_species(processor_factory):
     # The engine resolves all configured species-rule fields to species.
     processor = processor_factory("new_schema")
     processor.load_input_files()
-    field_mapping = processor._build_field_mapping()
+    field_mapping = processor.mapping.qc_field_columns()
 
     assert field_mapping["speciesName"] == "species"
     assert field_mapping["genusName"] == "species"

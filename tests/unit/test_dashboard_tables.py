@@ -2,20 +2,21 @@ import importlib
 
 import pandas as pd
 
-from tests.support.dashboard import _bare_dashboard, _dashboard_with_presets
+from tests.support.dashboard import bare_dashboard, dashboard_with_presets
+from uQCme.core.mapping import parse_mapping
 
 dashboard_main = importlib.import_module("uQCme.app.main")
 
 
+# The main sample table should cap height at the configured maximum.
 def test_styled_dataframe_uses_configured_table_height(streamlit_stub):
-    """The main sample table should cap height at the configured maximum."""
     streamlit_stub.reset()
-    dashboard = _bare_dashboard(table_height=4200)
+    dashboard = bare_dashboard(table_height=4200)
     data = pd.DataFrame(
         [{"sample_name": f"S{i}", "qc_outcome": "PASS"} for i in range(200)]
     )
 
-    dashboard._render_styled_dataframe(
+    dashboard.render_styled_dataframe(
         data,
         ["sample_name", "qc_outcome"],
         "data_preview_table",
@@ -26,10 +27,10 @@ def test_styled_dataframe_uses_configured_table_height(streamlit_stub):
     assert kwargs["height"] == 4200
 
 
+# The sample table should not leave empty space for small datasets.
 def test_styled_dataframe_shrinks_when_rows_are_below_configured_height(streamlit_stub):
-    """The sample table should not leave empty space for small datasets."""
     streamlit_stub.reset()
-    dashboard = _bare_dashboard(table_height=4200)
+    dashboard = bare_dashboard(table_height=4200)
     data = pd.DataFrame(
         [
             {"sample_name": "S1", "qc_outcome": "PASS"},
@@ -37,7 +38,7 @@ def test_styled_dataframe_shrinks_when_rows_are_below_configured_height(streamli
         ]
     )
 
-    dashboard._render_styled_dataframe(
+    dashboard.render_styled_dataframe(
         data,
         ["sample_name", "qc_outcome"],
         "data_preview_table",
@@ -48,10 +49,10 @@ def test_styled_dataframe_shrinks_when_rows_are_below_configured_height(streamli
     assert kwargs["height"] == 114
 
 
+# Species support cues should coexist with QC action text styling.
 def test_styled_dataframe_composes_species_and_qc_action_colors(streamlit_stub):
-    """Species support cues should coexist with QC action text styling."""
     streamlit_stub.reset()
-    dashboard = _bare_dashboard(
+    dashboard = bare_dashboard(
         ui_styling={
             "unsupported_species_color_light": "#123456",
             "unsupported_species_color_dark": "#654321",
@@ -77,7 +78,7 @@ def test_styled_dataframe_composes_species_and_qc_action_colors(streamlit_stub):
         ]
     )
 
-    dashboard._render_styled_dataframe(
+    dashboard.render_styled_dataframe(
         data,
         ["species", "qc_action"],
         "species_styling_table",
@@ -91,10 +92,10 @@ def test_styled_dataframe_composes_species_and_qc_action_colors(streamlit_stub):
     assert "text-shadow: 0 0 3px #00AA00" in rendered_html
 
 
+# Configured short species names should not receive unsupported styling.
 def test_styled_dataframe_treats_configured_species_alias_as_supported(streamlit_stub):
-    """Configured short species names should not receive unsupported styling."""
     streamlit_stub.reset()
-    dashboard = _bare_dashboard(
+    dashboard = bare_dashboard(
         ui_styling={
             "unsupported_species_color_light": "#123456",
             "unsupported_species_color_dark": "#654321",
@@ -102,7 +103,9 @@ def test_styled_dataframe_treats_configured_species_alias_as_supported(streamlit
             "missing_species_opacity": 0.25,
         }
     )
-    dashboard.mapping = {"SpeciesAliases": {"Escherichia coli": ["E. coli"]}}
+    dashboard.mapping = parse_mapping(
+        {"SpeciesAliases": {"Escherichia coli": ["E. coli"]}}
+    )
     dashboard.qc_rules = pd.DataFrame({"species": ["all", "Escherichia coli"]})
     data = pd.DataFrame(
         {
@@ -110,7 +113,7 @@ def test_styled_dataframe_treats_configured_species_alias_as_supported(streamlit
         }
     )
 
-    dashboard._render_styled_dataframe(
+    dashboard.render_styled_dataframe(
         data,
         ["species"],
         "species_alias_styling_table",
@@ -124,9 +127,9 @@ def test_styled_dataframe_treats_configured_species_alias_as_supported(streamlit
     assert styled_data.ctx[(2, species_column)]
 
 
+# General rules should not mark arbitrary species as supported.
 def test_supported_species_come_from_explicit_species_rules():
-    """General rules should not mark arbitrary species as supported."""
-    dashboard = _bare_dashboard()
+    dashboard = bare_dashboard()
     dashboard.qc_rules = pd.DataFrame(
         {
             "species": [
@@ -140,16 +143,16 @@ def test_supported_species_come_from_explicit_species_rules():
         }
     )
 
-    assert dashboard._get_supported_species() == {
+    assert dashboard.get_supported_species() == {
         "Escherichia coli",
         "Klebsiella pneumoniae",
     }
 
 
+# Static report tables should use the same species support cues.
 def test_report_table_applies_species_support_styling(streamlit_stub):
-    """Static report tables should use the same species support cues."""
     streamlit_stub.reset()
-    dashboard = _bare_dashboard(
+    dashboard = bare_dashboard(
         ui_styling={
             "unsupported_species_color_light": "#123456",
             "unsupported_species_color_dark": "#654321",
@@ -157,7 +160,9 @@ def test_report_table_applies_species_support_styling(streamlit_stub):
             "missing_species_opacity": 0.25,
         }
     )
-    dashboard.mapping = {"SpeciesAliases": {"Escherichia coli": ["E. coli"]}}
+    dashboard.mapping = parse_mapping(
+        {"SpeciesAliases": {"Escherichia coli": ["E. coli"]}}
+    )
     dashboard.qc_rules = pd.DataFrame({"species": ["all", "Escherichia coli"]})
     data = pd.DataFrame(
         {
@@ -175,20 +180,22 @@ def test_report_table_applies_species_support_styling(streamlit_stub):
     assert ">—<" in report_html
 
 
+# Explicit Other mappings should keep descriptions and section ordering.
 def test_explicit_other_section_mappings_are_preserved_with_unmapped_columns():
-    """Explicit Other mappings should keep descriptions and section ordering."""
-    dashboard = _bare_dashboard()
-    dashboard.mapping = {
-        "Sections": {
-            "Other": {
-                "Contigs Path": {
-                    "data": {"mapping": "shovil_contigs_path"},
-                    "report": {"description": "Path to assembled contigs."},
-                },
-                "unmapped": True,
+    dashboard = bare_dashboard()
+    dashboard.mapping = parse_mapping(
+        {
+            "Sections": {
+                "Other": {
+                    "Contigs Path": {
+                        "data": {"mapping": "shovil_contigs_path"},
+                        "report": {"description": "Path to assembled contigs."},
+                    },
+                    "unmapped": True,
+                }
             }
         }
-    }
+    )
     data = pd.DataFrame(
         [
             {
@@ -198,21 +205,21 @@ def test_explicit_other_section_mappings_are_preserved_with_unmapped_columns():
         ]
     )
 
-    sections = dashboard._get_columns_by_section(data)
+    sections = dashboard.get_columns_by_section(data)
 
     assert [col["column"] for col in sections["Other"]] == [
         "shovil_contigs_path",
         "extra_column",
     ]
     assert (
-        dashboard._get_column_description("shovil_contigs_path")
+        dashboard.get_column_description("shovil_contigs_path")
         == "Path to assembled contigs."
     )
 
 
 def test_data_tab_renders_column_view_above_table(streamlit_stub):
     streamlit_stub.reset()
-    dashboard = _dashboard_with_presets()
+    dashboard = dashboard_with_presets()
 
     dashboard.render_data_tab(dashboard.data)
 
@@ -230,28 +237,30 @@ def test_data_tab_renders_column_view_above_table(streamlit_stub):
 
 def test_ordered_columns_deduplicate_reused_mapping_columns():
     # Repeated mappings should not create duplicate dataframe columns.
-    dashboard = _bare_dashboard()
-    dashboard.mapping = {
-        "Sections": {
-            "QC_metrics": {
-                "Provided Species": {"data": {"mapping": "species"}},
-                "Species": {"data": {"mapping": "species"}},
+    dashboard = bare_dashboard()
+    dashboard.mapping = parse_mapping(
+        {
+            "Sections": {
+                "QC_metrics": {
+                    "Provided Species": {"data": {"mapping": "species"}},
+                    "Species": {"data": {"mapping": "species"}},
+                }
             }
         }
-    }
+    )
     data = pd.DataFrame({"species": ["Escherichia coli"]})
 
-    ordered_columns = dashboard._get_ordered_columns_with_sections(
+    ordered_columns = dashboard.get_ordered_columns_with_sections(
         data, {"QC_metrics": True}
     )
 
     assert ordered_columns == ["species"]
 
 
+# Report mode should keep its table-only data view.
 def test_data_tab_omits_section_visibility_in_report_mode(streamlit_stub):
-    """Report mode should keep its table-only data view."""
     streamlit_stub.reset()
-    dashboard = _bare_dashboard()
+    dashboard = bare_dashboard()
     dashboard.report_mode = True
     data = pd.DataFrame(
         [
@@ -269,7 +278,7 @@ def test_data_tab_omits_section_visibility_in_report_mode(streamlit_stub):
 
 def test_column_view_uses_custom_column_selection(streamlit_stub):
     streamlit_stub.reset()
-    dashboard = _dashboard_with_presets()
+    dashboard = dashboard_with_presets()
 
     streamlit_stub.session_state["data_preview_active_preset"] = None
     streamlit_stub.session_state["data_preview_visible_columns"] = ["qc_outcome"]
@@ -283,7 +292,7 @@ def test_column_view_uses_custom_column_selection(streamlit_stub):
 
 def test_column_view_rejects_empty_custom_selection(streamlit_stub):
     streamlit_stub.reset()
-    dashboard = _dashboard_with_presets()
+    dashboard = dashboard_with_presets()
 
     dashboard.render_data_tab(dashboard.data)
 
@@ -303,28 +312,30 @@ def test_column_view_rejects_empty_custom_selection(streamlit_stub):
     assert list(rendered_data.columns) == ["sample_name"]
 
 
+# Non-plottable quality metrics should be listed with reasons.
 def test_quality_metrics_tab_lists_non_plottable_catalog_entries(streamlit_stub):
-    """Non-plottable quality metrics should be listed with reasons."""
     streamlit_stub.reset()
-    dashboard = _bare_dashboard()
-    dashboard.mapping = {
-        "Sections": {
-            "Read_QC": {
-                "Categorical Metric": {
-                    "data": {"mapping": "categorical_metric"},
-                    "QC": {"mapping": "CategoricalField"},
-                },
-                "Empty Metric": {
-                    "data": {"mapping": "empty_metric"},
-                    "QC": {"mapping": "EmptyField"},
-                },
-                "Missing Metric": {
-                    "data": {"mapping": "missing_metric"},
-                    "QC": {"mapping": "MissingField"},
-                },
+    dashboard = bare_dashboard()
+    dashboard.mapping = parse_mapping(
+        {
+            "Sections": {
+                "Read_QC": {
+                    "Categorical Metric": {
+                        "data": {"mapping": "categorical_metric"},
+                        "QC": {"mapping": "CategoricalField"},
+                    },
+                    "Empty Metric": {
+                        "data": {"mapping": "empty_metric"},
+                        "QC": {"mapping": "EmptyField"},
+                    },
+                    "Missing Metric": {
+                        "data": {"mapping": "missing_metric"},
+                        "QC": {"mapping": "MissingField"},
+                    },
+                }
             }
         }
-    }
+    )
     dashboard.qc_rules = pd.DataFrame(
         [
             {"field": "CategoricalField"},
@@ -360,17 +371,19 @@ def test_quality_metrics_tab_lists_non_plottable_catalog_entries(streamlit_stub)
 
 
 def test_column_information_preserves_legacy_explanations(streamlit_stub):
-    dashboard = _bare_dashboard()
-    dashboard.mapping = {
-        "Sections": {
-            "Metrics": {
-                "Depth": {
-                    "data": {"mapping": "depth"},
-                    "QC": {"description": "Legacy depth explanation"},
-                },
+    dashboard = bare_dashboard()
+    dashboard.mapping = parse_mapping(
+        {
+            "Sections": {
+                "Metrics": {
+                    "Depth": {
+                        "data": {"mapping": "depth"},
+                        "QC": {"description": "Legacy depth explanation"},
+                    },
+                }
             }
         }
-    }
+    )
     dashboard.render_data_tab(pd.DataFrame({"depth": [20], "unmapped": [1]}))
     information = "\n".join(str(value) for value in streamlit_stub.write_calls)
     assert "Legacy depth explanation" in information

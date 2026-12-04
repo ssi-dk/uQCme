@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-
 import pandas as pd
-import pytest
 import plotly.io as pio
-
+import pytest
 
 from uQCme.app.plot import (
     QCPlotter,
@@ -16,6 +14,7 @@ from uQCme.app.plot import (
     validate_metric_for_plotting,
 )
 from uQCme.core.config import UQCMeConfig
+from uQCme.core.mapping import parse_mapping
 
 
 @pytest.fixture(autouse=True)
@@ -24,7 +23,7 @@ def plotly_theme(monkeypatch):
     monkeypatch.setattr(pio.templates, "default", "plotly")
 
 
-def _plotter_with_species_styling() -> QCPlotter:
+def plotter_with_species_styling() -> QCPlotter:
     return QCPlotter(
         UQCMeConfig(
             app={
@@ -46,7 +45,7 @@ def _plotter_with_species_styling() -> QCPlotter:
 
 
 def test_species_bar_chart_uses_standard_color_and_includes_missing_values():
-    plotter = _plotter_with_species_styling()
+    plotter = plotter_with_species_styling()
     data = pd.DataFrame(
         {
             "species": [
@@ -73,7 +72,7 @@ def test_species_bar_chart_uses_standard_color_and_includes_missing_values():
 
 
 def test_species_bar_chart_honors_top_n_and_handles_missing_column():
-    plotter = _plotter_with_species_styling()
+    plotter = plotter_with_species_styling()
     data = pd.DataFrame({"species": ["A", "A", "B", "C"]})
 
     figure = plotter.create_species_bar_chart(data, top_n=2)
@@ -83,8 +82,8 @@ def test_species_bar_chart_honors_top_n_and_handles_missing_column():
     assert len(empty_figure.data) == 0
 
 
+# API payloads may encode metric values as strings.
 def test_get_available_metrics_accepts_numeric_strings_and_excludes_ids():
-    """API payloads may encode metric values as strings."""
     data = pd.DataFrame(
         {
             "Runid": ["1001", "1002"],
@@ -100,24 +99,26 @@ def test_get_available_metrics_accepts_numeric_strings_and_excludes_ids():
             "nested_payload": [{"value": 1}, {"value": 2}],
         }
     )
-    mapping = {
-        "Sections": {
-            "Basic": {
-                "Run ID": {
-                    "data": {"mapping": "Runid"},
-                    "report": {"id": True},
-                },
-                "Run ID Canonical": {
-                    "data": {"mapping": "RunID"},
-                    "report": {"id": True},
-                },
-                "SeqSample ID": {
-                    "data": {"mapping": "SeqSampleID"},
-                    "report": {"id": True},
-                },
+    mapping = parse_mapping(
+        {
+            "Sections": {
+                "Basic": {
+                    "Run ID": {
+                        "data": {"mapping": "Runid"},
+                        "report": {"id": True},
+                    },
+                    "Run ID Canonical": {
+                        "data": {"mapping": "RunID"},
+                        "report": {"quality_metric": False},
+                    },
+                    "SeqSample ID": {
+                        "data": {"mapping": "SeqSampleID"},
+                        "report": {"quality_metric": False},
+                    },
+                }
             }
         }
-    }
+    )
 
     assert get_available_metrics(data, mapping) == [
         "Average_Coverage",
@@ -134,16 +135,18 @@ def test_validate_metric_for_plotting_requires_numeric_values():
         }
     )
 
-    mapping = {
-        "Sections": {
-            "Basic": {
-                "Run ID": {
-                    "data": {"mapping": "RunID"},
-                    "report": {"id": True},
-                },
+    mapping = parse_mapping(
+        {
+            "Sections": {
+                "Basic": {
+                    "Run ID": {
+                        "data": {"mapping": "RunID"},
+                        "report": {"id": True},
+                    },
+                }
             }
         }
-    }
+    )
 
     assert validate_metric_for_plotting(data, "Average_Coverage") is True
     assert validate_metric_for_plotting(data, "RunID", mapping) is False
@@ -157,16 +160,18 @@ def test_quality_metric_catalog_uses_qc_mapping_without_section_names():
             "species": ["A", "B"],
         }
     )
-    mapping = {
-        "Sections": {
-            "Measurements": {
-                "Coverage": {
-                    "data": {"mapping": "coverage_x"},
-                    "QC": {"mapping": ["Coverage", "coverage_x"]},
+    mapping = parse_mapping(
+        {
+            "Sections": {
+                "Measurements": {
+                    "Coverage": {
+                        "data": {"mapping": "coverage_x"},
+                        "QC": {"mapping": ["Coverage", "coverage_x"]},
+                    }
                 }
             }
         }
-    }
+    )
     qc_rules = pd.DataFrame(
         [
             {"field": "Coverage"},
@@ -192,23 +197,25 @@ def test_quality_metric_catalog_honors_explicit_include_and_exclude():
             "excluded_metric": ["1", "2"],
         }
     )
-    mapping = {
-        "Sections": {
-            "Basic": {
-                "Explicit Metric": {
-                    "data": {"mapping": "explicit_metric"},
-                    "report": {"quality_metric": True},
+    mapping = parse_mapping(
+        {
+            "Sections": {
+                "Basic": {
+                    "Explicit Metric": {
+                        "data": {"mapping": "explicit_metric"},
+                        "report": {"quality_metric": True},
+                    },
                 },
-            },
-            "Read_QC": {
-                "Excluded Metric": {
-                    "data": {"mapping": "excluded_metric"},
-                    "QC": {"mapping": "ExcludedField"},
-                    "report": {"quality_metric": False},
+                "Read_QC": {
+                    "Excluded Metric": {
+                        "data": {"mapping": "excluded_metric"},
+                        "QC": {"mapping": "ExcludedField"},
+                        "report": {"quality_metric": False},
+                    },
                 },
-            },
+            }
         }
-    }
+    )
     qc_rules = pd.DataFrame(
         [
             {"field": "ExcludedField"},
@@ -228,20 +235,22 @@ def test_quality_metric_catalog_reports_missing_and_empty_reasons():
             "empty_metric": [None, ""],
         }
     )
-    mapping = {
-        "Sections": {
-            "Read_QC": {
-                "Missing Metric": {
-                    "data": {"mapping": "missing_metric"},
-                    "QC": {"mapping": "MissingField"},
-                },
-                "Empty Metric": {
-                    "data": {"mapping": "empty_metric"},
-                    "QC": {"mapping": "EmptyField"},
-                },
+    mapping = parse_mapping(
+        {
+            "Sections": {
+                "Read_QC": {
+                    "Missing Metric": {
+                        "data": {"mapping": "missing_metric"},
+                        "QC": {"mapping": "MissingField"},
+                    },
+                    "Empty Metric": {
+                        "data": {"mapping": "empty_metric"},
+                        "QC": {"mapping": "EmptyField"},
+                    },
+                }
             }
         }
-    }
+    )
     qc_rules = pd.DataFrame(
         [
             {"field": "MissingField"},

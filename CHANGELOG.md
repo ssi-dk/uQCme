@@ -23,9 +23,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `api_bearer_token` and `api_bearer_token_env` are mutually exclusive, for
   data input and for `sample_api_actions`. An empty `api_bearer_token` is
   rejected; omit it to send no token.
+- API data loading no longer retries without TLS certificate verification
+  when verification fails; it reports the failure instead. Trust a private CA
+  with the `REQUESTS_CA_BUNDLE` environment variable.
 
 ### Fixed
 
+- API data loading no longer sends the bearer token to an unverified TLS
+  endpoint, and no longer silences urllib3's insecure-request warnings
+  process-wide.
 - Non-debug API loads keep the `timeout`/`502` error type, so the dashboard
   shows its upload hint instead of a generic "Unexpected error loading data".
 

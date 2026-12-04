@@ -10,18 +10,19 @@ import streamlit as st
 import pandas as pd
 from uQCme.app.main import QCDashboard
 from uQCme.core.config import UQCMeConfig
+from uQCme.core.mapping import parse_mapping
 
 dashboard = QCDashboard.__new__(QCDashboard)
 dashboard.config = UQCMeConfig(app={"input": {
     "data": {}, "mapping": "unused", "qc_rules": "unused", "qc_tests": "unused"
 }})
 dashboard.report_mode = False
-dashboard.mapping = {"Sections": {
+dashboard.mapping = parse_mapping({"Sections": {
     "Basic": {"Sample": {"data": {"mapping": "isolate_id"}, "report": {"id": True}}},
     "Metrics": {"Depth": {"data": {"mapping": "depth"}, "report": {
         "description": "Sequencing depth for this sample"
     }}}
-}}
+}})
 dashboard.qc_rules = pd.DataFrame()
 dashboard.data = pd.DataFrame({"isolate_id": ["S1", "S2"], "depth": [20, 50]})
 dashboard.render_data_tab(dashboard.data)

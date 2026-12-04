@@ -3,6 +3,7 @@ import importlib
 import pandas as pd
 
 from tests.support.dashboard import _bare_dashboard, _ContextStub
+from uQCme.core.mapping import parse_mapping
 
 dashboard_main = importlib.import_module("uQCme.app.main")
 
@@ -34,26 +35,28 @@ def test_sidebar_summary_stays_at_top_of_left_panel(streamlit_stub):
 # Duplicate mapped columns should not create duplicate Streamlit keys.
 def test_filterable_fields_deduplicates_reused_data_columns():
     dashboard = _bare_dashboard()
-    dashboard.mapping = {
-        "Sections": {
-            "uQCme": {
-                "rMLST Match": {
-                    "data": {"mapping": "rMLST_match"},
-                    "report": {"filter": True},
+    dashboard.mapping = parse_mapping(
+        {
+            "Sections": {
+                "uQCme": {
+                    "rMLST Match": {
+                        "data": {"mapping": "rMLST_match"},
+                        "report": {"filter": True},
+                    },
                 },
-            },
-            "QC_metrics": {
-                "Expected species": {
-                    "data": {"mapping": "rMLST_match"},
-                    "report": {"filter": True},
+                "QC_metrics": {
+                    "Expected species": {
+                        "data": {"mapping": "rMLST_match"},
+                        "report": {"filter": True},
+                    },
+                    "GC": {
+                        "data": {"mapping": "Quast_GC_Pct"},
+                        "report": {"filter": True},
+                    },
                 },
-                "GC": {
-                    "data": {"mapping": "Quast_GC_Pct"},
-                    "report": {"filter": True},
-                },
-            },
+            }
         }
-    }
+    )
     data = pd.DataFrame(
         [
             {"rMLST_match": "E. coli", "Quast_GC_Pct": 50.1},

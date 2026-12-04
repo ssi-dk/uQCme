@@ -16,6 +16,7 @@ from tests.support.processing import make_processor
 from uQCme.core.config import UQCMeConfig
 from uQCme.core.exceptions import ValidationError
 from uQCme.core.loader import validate_run_data_frame
+from uQCme.core.mapping import parse_mapping
 
 
 # Unit tests for QCProcessor class methods.
@@ -276,16 +277,18 @@ class TestQCProcessor(unittest.TestCase):
     # Test rule evaluation logic.
     def test_evaluate_rule(self):
         # Mock field mapping
-        self.processor.mapping = {
-            "Sections": {
-                "Test": {
-                    "Metric": {
-                        "QC": {"mapping": "Test Metric"},
-                        "data": {"mapping": "test_metric"},
+        self.processor.mapping = parse_mapping(
+            {
+                "Sections": {
+                    "Test": {
+                        "Metric": {
+                            "QC": {"mapping": "Test Metric"},
+                            "data": {"mapping": "test_metric"},
+                        }
                     }
                 }
             }
-        }
+        )
 
         sample = pd.Series({"test_metric": 10})
 
@@ -310,13 +313,18 @@ class TestQCProcessor(unittest.TestCase):
 
     # Duplicate sample_name values should warn when not marked unique.
     def test_prepare_run_data_warns_on_duplicate_sample_names(self):
-        self.processor.mapping = {
-            "Sections": {
-                "Basic": {
-                    "Name": {"data": {"mapping": "sample_name"}, "report": {"id": True}}
+        self.processor.mapping = parse_mapping(
+            {
+                "Sections": {
+                    "Basic": {
+                        "Name": {
+                            "data": {"mapping": "sample_name"},
+                            "report": {"id": True},
+                        }
+                    }
                 }
             }
-        }
+        )
 
         duplicate_data = pd.DataFrame(
             [
@@ -338,16 +346,18 @@ class TestQCProcessor(unittest.TestCase):
 
     # Duplicate values should fail when mapping marks the column unique.
     def test_prepare_run_data_rejects_duplicate_unique_column(self):
-        self.processor.mapping = {
-            "Sections": {
-                "Basic": {
-                    "Name": {
-                        "data": {"mapping": "sample_name"},
-                        "report": {"id": True, "unique": True},
+        self.processor.mapping = parse_mapping(
+            {
+                "Sections": {
+                    "Basic": {
+                        "Name": {
+                            "data": {"mapping": "sample_name"},
+                            "report": {"id": True, "unique": True},
+                        }
                     }
                 }
             }
-        }
+        )
 
         duplicate_data = pd.DataFrame(
             [
@@ -372,16 +382,18 @@ class TestQCProcessor(unittest.TestCase):
 
     # Preparing run data should not fail when sample_name is absent.
     def test_prepare_run_data_allows_missing_sample_name(self):
-        self.processor.mapping = {
-            "Sections": {
-                "Basic": {
-                    "Species": {
-                        "data": {"mapping": "species"},
-                        "report": {"filter": True},
+        self.processor.mapping = parse_mapping(
+            {
+                "Sections": {
+                    "Basic": {
+                        "Species": {
+                            "data": {"mapping": "species"},
+                            "report": {"filter": True},
+                        }
                     }
                 }
             }
-        }
+        )
 
         data_without_sample_name = pd.DataFrame(
             [
@@ -407,7 +419,7 @@ class TestFieldMapping(unittest.TestCase):
 
     # Test field mapping construction.
     def test_build_field_mapping(self):
-        field_mapping = self.processor._build_field_mapping()
+        field_mapping = self.processor.mapping.qc_field_columns()
 
         self.assertEqual(field_mapping["Genome size (bp)"], "bin_length_at_1x")
         self.assertEqual(field_mapping["Total length (>= 0 bp)"], "bin_length_at_1x")
@@ -415,18 +427,20 @@ class TestFieldMapping(unittest.TestCase):
 
     # Test that field mapping is consistent.
     def test_field_mapping_consistency(self):
-        self.processor.mapping = {
-            "Sections": {
-                "Basic": {
-                    "Metric": {
-                        "data": {"mapping": "source_metric"},
-                        "QC": {"mapping": "rule_metric"},
+        self.processor.mapping = parse_mapping(
+            {
+                "Sections": {
+                    "Basic": {
+                        "Metric": {
+                            "data": {"mapping": "source_metric"},
+                            "QC": {"mapping": "rule_metric"},
+                        }
                     }
                 }
             }
-        }
+        )
         self.assertEqual(
-            self.processor._build_field_mapping(), {"rule_metric": "source_metric"}
+            self.processor.mapping.qc_field_columns(), {"rule_metric": "source_metric"}
         )
 
 

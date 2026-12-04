@@ -1,17 +1,24 @@
 import pandas as pd
 import pytest
 
+from uQCme.core.mapping import parse_mapping
+
 
 @pytest.fixture
 def processor(processor_factory):
     result = processor_factory()
-    result.mapping = {
-        "Sections": {
-            "QC": {
-                "Depth": {"data": {"mapping": "depth"}, "QC": {"mapping": "read_depth"}}
+    result.mapping = parse_mapping(
+        {
+            "Sections": {
+                "QC": {
+                    "Depth": {
+                        "data": {"mapping": "depth"},
+                        "QC": {"mapping": "read_depth"},
+                    }
+                }
             }
         }
-    }
+    )
     result.qc_rules = pd.DataFrame(
         [
             {
@@ -101,18 +108,20 @@ def test_caveats_are_per_sample_and_only_include_applicable_rules(processor):
 
 
 def test_configured_species_column_drives_rule_selection_and_values(processor):
-    processor.mapping = {
-        "SpeciesAliases": {"Species A": ["A"]},
-        "Sections": {
-            "Identity": {
-                "Organism": {
-                    "data": {"mapping": "organism"},
-                    "report": {"species": True},
-                    "QC": {"mapping": ["speciesName"]},
+    processor.mapping = parse_mapping(
+        {
+            "SpeciesAliases": {"Species A": ["A"]},
+            "Sections": {
+                "Identity": {
+                    "Organism": {
+                        "data": {"mapping": "organism"},
+                        "report": {"species": True},
+                        "QC": {"mapping": ["speciesName"]},
+                    }
                 }
-            }
-        },
-    }
+            },
+        }
+    )
     processor.qc_rules = pd.DataFrame(
         [
             {

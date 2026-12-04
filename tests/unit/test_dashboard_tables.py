@@ -3,6 +3,7 @@ import importlib
 import pandas as pd
 
 from tests.support.dashboard import _bare_dashboard, _dashboard_with_presets
+from uQCme.core.mapping import parse_mapping
 
 dashboard_main = importlib.import_module("uQCme.app.main")
 
@@ -102,7 +103,9 @@ def test_styled_dataframe_treats_configured_species_alias_as_supported(streamlit
             "missing_species_opacity": 0.25,
         }
     )
-    dashboard.mapping = {"SpeciesAliases": {"Escherichia coli": ["E. coli"]}}
+    dashboard.mapping = parse_mapping(
+        {"SpeciesAliases": {"Escherichia coli": ["E. coli"]}}
+    )
     dashboard.qc_rules = pd.DataFrame({"species": ["all", "Escherichia coli"]})
     data = pd.DataFrame(
         {
@@ -157,7 +160,9 @@ def test_report_table_applies_species_support_styling(streamlit_stub):
             "missing_species_opacity": 0.25,
         }
     )
-    dashboard.mapping = {"SpeciesAliases": {"Escherichia coli": ["E. coli"]}}
+    dashboard.mapping = parse_mapping(
+        {"SpeciesAliases": {"Escherichia coli": ["E. coli"]}}
+    )
     dashboard.qc_rules = pd.DataFrame({"species": ["all", "Escherichia coli"]})
     data = pd.DataFrame(
         {
@@ -178,17 +183,19 @@ def test_report_table_applies_species_support_styling(streamlit_stub):
 # Explicit Other mappings should keep descriptions and section ordering.
 def test_explicit_other_section_mappings_are_preserved_with_unmapped_columns():
     dashboard = _bare_dashboard()
-    dashboard.mapping = {
-        "Sections": {
-            "Other": {
-                "Contigs Path": {
-                    "data": {"mapping": "shovil_contigs_path"},
-                    "report": {"description": "Path to assembled contigs."},
-                },
-                "unmapped": True,
+    dashboard.mapping = parse_mapping(
+        {
+            "Sections": {
+                "Other": {
+                    "Contigs Path": {
+                        "data": {"mapping": "shovil_contigs_path"},
+                        "report": {"description": "Path to assembled contigs."},
+                    },
+                    "unmapped": True,
+                }
             }
         }
-    }
+    )
     data = pd.DataFrame(
         [
             {
@@ -231,14 +238,16 @@ def test_data_tab_renders_column_view_above_table(streamlit_stub):
 def test_ordered_columns_deduplicate_reused_mapping_columns():
     # Repeated mappings should not create duplicate dataframe columns.
     dashboard = _bare_dashboard()
-    dashboard.mapping = {
-        "Sections": {
-            "QC_metrics": {
-                "Provided Species": {"data": {"mapping": "species"}},
-                "Species": {"data": {"mapping": "species"}},
+    dashboard.mapping = parse_mapping(
+        {
+            "Sections": {
+                "QC_metrics": {
+                    "Provided Species": {"data": {"mapping": "species"}},
+                    "Species": {"data": {"mapping": "species"}},
+                }
             }
         }
-    }
+    )
     data = pd.DataFrame({"species": ["Escherichia coli"]})
 
     ordered_columns = dashboard._get_ordered_columns_with_sections(
@@ -307,24 +316,26 @@ def test_column_view_rejects_empty_custom_selection(streamlit_stub):
 def test_quality_metrics_tab_lists_non_plottable_catalog_entries(streamlit_stub):
     streamlit_stub.reset()
     dashboard = _bare_dashboard()
-    dashboard.mapping = {
-        "Sections": {
-            "Read_QC": {
-                "Categorical Metric": {
-                    "data": {"mapping": "categorical_metric"},
-                    "QC": {"mapping": "CategoricalField"},
-                },
-                "Empty Metric": {
-                    "data": {"mapping": "empty_metric"},
-                    "QC": {"mapping": "EmptyField"},
-                },
-                "Missing Metric": {
-                    "data": {"mapping": "missing_metric"},
-                    "QC": {"mapping": "MissingField"},
-                },
+    dashboard.mapping = parse_mapping(
+        {
+            "Sections": {
+                "Read_QC": {
+                    "Categorical Metric": {
+                        "data": {"mapping": "categorical_metric"},
+                        "QC": {"mapping": "CategoricalField"},
+                    },
+                    "Empty Metric": {
+                        "data": {"mapping": "empty_metric"},
+                        "QC": {"mapping": "EmptyField"},
+                    },
+                    "Missing Metric": {
+                        "data": {"mapping": "missing_metric"},
+                        "QC": {"mapping": "MissingField"},
+                    },
+                }
             }
         }
-    }
+    )
     dashboard.qc_rules = pd.DataFrame(
         [
             {"field": "CategoricalField"},
@@ -361,16 +372,18 @@ def test_quality_metrics_tab_lists_non_plottable_catalog_entries(streamlit_stub)
 
 def test_column_information_preserves_legacy_explanations(streamlit_stub):
     dashboard = _bare_dashboard()
-    dashboard.mapping = {
-        "Sections": {
-            "Metrics": {
-                "Depth": {
-                    "data": {"mapping": "depth"},
-                    "QC": {"description": "Legacy depth explanation"},
-                },
+    dashboard.mapping = parse_mapping(
+        {
+            "Sections": {
+                "Metrics": {
+                    "Depth": {
+                        "data": {"mapping": "depth"},
+                        "QC": {"description": "Legacy depth explanation"},
+                    },
+                }
             }
         }
-    }
+    )
     dashboard.render_data_tab(pd.DataFrame({"depth": [20], "unmapped": [1]}))
     information = "\n".join(str(value) for value in streamlit_stub.write_calls)
     assert "Legacy depth explanation" in information

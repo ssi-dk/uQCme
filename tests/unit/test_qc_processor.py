@@ -6,36 +6,35 @@ These tests focus on individual methods and components
 rather than full integration workflows.
 """
 
-import unittest
 import tempfile
+import unittest
 from pathlib import Path
 
 import pandas as pd
 
+from tests.support.processing import make_processor
 from uQCme.core.config import UQCMeConfig
 from uQCme.core.exceptions import ValidationError
 from uQCme.core.loader import validate_run_data_frame
-from tests.support.processing import make_processor
 
 
+# Unit tests for QCProcessor class methods.
 class TestQCProcessor(unittest.TestCase):
-    """Unit tests for QCProcessor class methods."""
-
+    # Set up test fixtures.
     def setUp(self):
-        """Set up test fixtures."""
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.processor = make_processor("legacy", Path(temporary.name))
 
+    # Test configuration loading.
     def test_load_config(self):
-        """Test configuration loading."""
         self.assertIsInstance(self.processor.config, UQCMeConfig)
         self.assertIsNotNone(self.processor.config.qc)
         self.assertIsNotNone(self.processor.config.qc.input)
         self.assertIsNotNone(self.processor.config.qc.output)
 
+    # Test operator application logic.
     def test_apply_operator(self):
-        """Test operator application logic."""
         # Test numeric comparisons
         self.assertTrue(self.processor._apply_operator(5, ">=", 3))
         self.assertFalse(self.processor._apply_operator(2, ">=", 3))
@@ -50,8 +49,8 @@ class TestQCProcessor(unittest.TestCase):
         self.assertTrue(self.processor._apply_operator("test", "=", "test"))
         self.assertFalse(self.processor._apply_operator("test", "=", "other"))
 
+    # Test sample attribute extraction.
     def test_get_sample_attributes(self):
-        """Test sample attribute extraction."""
         sample_data = pd.Series(
             {
                 "species": "Escherichia coli",
@@ -68,8 +67,8 @@ class TestQCProcessor(unittest.TestCase):
         self.assertEqual(attributes["species"], "Escherichia coli")
         self.assertIn("assembly_type", attributes)
 
+    # Test rule matching logic.
     def test_rule_matches_criteria(self):
-        """Test rule matching logic."""
         # Load input files to get QC overrides
         self.processor.load_input_files()
 
@@ -95,8 +94,8 @@ class TestQCProcessor(unittest.TestCase):
             self.processor._rule_matches_criteria(rule_specific, sample_attributes)
         )
 
+    # Test QC outcome determination logic.
     def test_determine_qc_outcomes(self):
-        """Test QC outcome determination logic."""
         # Mock QC tests dataframe with new two-column schema
         self.processor.qc_tests = pd.DataFrame(
             [
@@ -146,8 +145,8 @@ class TestQCProcessor(unittest.TestCase):
         outcomes = self.processor._determine_qc_outcomes(["R99"], [])
         self.assertIn("FAIL", outcomes)
 
+    # Test that tests with passed_rule_conditions are skipped when rules are not evaluated.
     def test_passed_rule_conditions_not_applicable(self):
-        """Test that tests with passed_rule_conditions are skipped when rules are not evaluated."""
         # Mock QC tests with passed_rule_conditions
         self.processor.qc_tests = pd.DataFrame(
             [
@@ -185,8 +184,8 @@ class TestQCProcessor(unittest.TestCase):
         # PASS should NOT appear because there are failed rules
         self.assertNotIn("PASS", outcomes)
 
+    # Test that tests with passed_rule_conditions pass when all required rules pass.
     def test_passed_rule_conditions_evaluated_and_passed(self):
-        """Test that tests with passed_rule_conditions pass when all required rules pass."""
         # Mock QC tests with passed_rule_conditions
         self.processor.qc_tests = pd.DataFrame(
             [
@@ -215,8 +214,8 @@ class TestQCProcessor(unittest.TestCase):
         # PASS should also appear (no failed rules)
         self.assertIn("PASS", outcomes)
 
+    # Test that tests with passed_rule_conditions fail when any required rule fails.
     def test_passed_rule_conditions_evaluated_and_failed(self):
-        """Test that tests with passed_rule_conditions fail when any required rule fails."""
         # Mock QC tests with passed_rule_conditions
         self.processor.qc_tests = pd.DataFrame(
             [
@@ -247,8 +246,8 @@ class TestQCProcessor(unittest.TestCase):
         # Should have generic FAIL
         self.assertIn("FAIL", outcomes)
 
+    # Test QC action determination logic.
     def test_determine_qc_action(self):
-        """Test QC action determination logic."""
         # Mock QC tests dataframe
         self.processor.qc_tests = pd.DataFrame(
             [
@@ -274,8 +273,8 @@ class TestQCProcessor(unittest.TestCase):
         action = self.processor._determine_qc_action(["WARN_TEST", "FAIL_TEST"])
         self.assertEqual(action, "reject")
 
+    # Test rule evaluation logic.
     def test_evaluate_rule(self):
-        """Test rule evaluation logic."""
         # Mock field mapping
         self.processor.mapping = {
             "Sections": {
@@ -309,8 +308,8 @@ class TestQCProcessor(unittest.TestCase):
         self.assertEqual(self.processor._evaluate_rule(sample, skip_rule), "SKIP")
         self.assertIn("R3", self.processor.skipped_rules)
 
+    # Duplicate sample_name values should warn when not marked unique.
     def test_prepare_run_data_warns_on_duplicate_sample_names(self):
-        """Duplicate sample_name values should warn when not marked unique."""
         self.processor.mapping = {
             "Sections": {
                 "Basic": {
@@ -337,8 +336,8 @@ class TestQCProcessor(unittest.TestCase):
             )
         )
 
+    # Duplicate values should fail when mapping marks the column unique.
     def test_prepare_run_data_rejects_duplicate_unique_column(self):
-        """Duplicate values should fail when mapping marks the column unique."""
         self.processor.mapping = {
             "Sections": {
                 "Basic": {
@@ -360,8 +359,8 @@ class TestQCProcessor(unittest.TestCase):
         with self.assertRaises(ValidationError):
             self.processor.prepare_run_data(duplicate_data)
 
+    # Run data validation should allow datasets without sample_name.
     def test_validate_run_data_allows_missing_sample_name(self):
-        """Run data validation should allow datasets without sample_name."""
         data_without_sample_name = pd.DataFrame(
             [
                 {"species": "Escherichia coli", "GC": 50.0, "N50": 100000},
@@ -371,8 +370,8 @@ class TestQCProcessor(unittest.TestCase):
 
         validate_run_data_frame(data_without_sample_name)
 
+    # Preparing run data should not fail when sample_name is absent.
     def test_prepare_run_data_allows_missing_sample_name(self):
-        """Preparing run data should not fail when sample_name is absent."""
         self.processor.mapping = {
             "Sections": {
                 "Basic": {
@@ -397,26 +396,25 @@ class TestQCProcessor(unittest.TestCase):
         self.assertEqual(len(self.processor.warnings), 0)
 
 
+# Unit tests for field mapping functionality.
 class TestFieldMapping(unittest.TestCase):
-    """Unit tests for field mapping functionality."""
-
+    # Set up test fixtures.
     def setUp(self):
-        """Set up test fixtures."""
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.processor = make_processor("legacy", Path(temporary.name))
         self.processor.load_input_files()
 
+    # Test field mapping construction.
     def test_build_field_mapping(self):
-        """Test field mapping construction."""
         field_mapping = self.processor._build_field_mapping()
 
         self.assertEqual(field_mapping["Genome size (bp)"], "bin_length_at_1x")
         self.assertEqual(field_mapping["Total length (>= 0 bp)"], "bin_length_at_1x")
         self.assertEqual(field_mapping["speciesName"], "species")
 
+    # Test that field mapping is consistent.
     def test_field_mapping_consistency(self):
-        """Test that field mapping is consistent."""
         self.processor.mapping = {
             "Sections": {
                 "Basic": {

@@ -11,9 +11,9 @@ import yaml
 APP_ROOT = Path(__file__).resolve().parents[1]
 
 
+# The standalone bundle builder should document required inputs.
 @pytest.mark.standalone
 def test_python_standalone_build_script_help():
-    """The standalone bundle builder should document required inputs."""
     script_path = APP_ROOT / "scripts" / "build_python_standalone_bundle.py"
 
     proc = subprocess.run(
@@ -31,9 +31,9 @@ def test_python_standalone_build_script_help():
     assert "python-build-standalone" in proc.stdout
 
 
+# The builder should define the CLI and dashboard artifact profiles.
 @pytest.mark.standalone
 def test_python_standalone_build_script_contains_profiles_and_launchers():
-    """The builder should define the CLI and dashboard artifact profiles."""
     script_path = APP_ROOT / "scripts" / "build_python_standalone_bundle.py"
     script_text = script_path.read_text(encoding="utf-8")
 
@@ -45,9 +45,9 @@ def test_python_standalone_build_script_contains_profiles_and_launchers():
     assert 'tarfile.open(archive_path, "w:gz")' in script_text
 
 
+# Pixi should expose standalone bundle build paths.
 @pytest.mark.standalone
 def test_pixi_config_includes_standalone_packaging_tasks():
-    """Pixi should expose standalone bundle build paths."""
     pixi_path = APP_ROOT / "pixi.toml"
     pixi_text = pixi_path.read_text(encoding="utf-8")
 
@@ -58,18 +58,18 @@ def test_pixi_config_includes_standalone_packaging_tasks():
     assert "--profile dashboard" in pixi_text
 
 
+# The dashboard smoke command should be a standard package script.
 @pytest.mark.standalone
 def test_package_defines_dashboard_smoke_console_script():
-    """The dashboard smoke command should be a standard package script."""
     pyproject_path = APP_ROOT / "pyproject.toml"
     pyproject_text = pyproject_path.read_text(encoding="utf-8")
 
     assert 'uqcme-dashboard-smoke = "uQCme.app.smoke:main"' in pyproject_text
 
 
+# The CLI standalone bundle needs dependencies imported by shared core code.
 @pytest.mark.standalone
 def test_cli_profile_installs_core_runtime_dependencies():
-    """The CLI standalone bundle needs dependencies imported by shared core code."""
     pyproject_path = APP_ROOT / "pyproject.toml"
     pyproject = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
 
@@ -78,9 +78,9 @@ def test_cli_profile_installs_core_runtime_dependencies():
     assert "requests>=2.31.0" in dependencies
 
 
+# The GitHub workflow should publish both standalone tarballs.
 @pytest.mark.standalone
 def test_github_action_builds_and_uploads_both_standalone_bundles():
-    """The GitHub workflow should publish both standalone tarballs."""
     workflow_path = APP_ROOT / ".github" / "workflows" / "build-standalone.yml"
     with workflow_path.open("r", encoding="utf-8") as handle:
         workflow = yaml.safe_load(handle)

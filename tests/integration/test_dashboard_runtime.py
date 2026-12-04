@@ -4,7 +4,6 @@ import pytest
 import yaml
 from streamlit.testing.v1 import AppTest
 
-
 # Exercise Streamlit's real widget lifecycle without a network service.
 SCRIPT = """
 import streamlit as st

@@ -7,17 +7,18 @@ configurable quality control rules and tests.
 """
 
 import argparse
-import sys
 import json
+import sys
+
 from uQCme.core.config import RawDataInput
-from uQCme.core.identity import identity_label, runtime_identity
-from uQCme.core.loader import load_config_from_file
 from uQCme.core.engine import QCProcessor
 from uQCme.core.exceptions import UQCMeError
+from uQCme.core.identity import identity_label, runtime_identity
+from uQCme.core.loader import load_config_from_file
 
 
+# Main entry point.
 def main():
-    """Main entry point."""
     parser = argparse.ArgumentParser(
         description="uQCme - Microbial Quality Control CLI Tool"
     )

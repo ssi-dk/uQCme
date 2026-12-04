@@ -1,6 +1,5 @@
 import math
 
-
 import pandas as pd
 
 from uQCme.app.styling import (

@@ -2,7 +2,7 @@ import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -18,12 +18,12 @@ HEX_COLOR_PATTERN = re.compile(r"^#[0-9A-Fa-f]{6}$")
 class RawDataInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    file: Optional[str] = None
-    api_call: Optional[str] = None
-    api_query_params: Optional[Union[List[str], Dict[str, str]]] = None
-    api_bearer_token: Optional[str] = None
-    api_bearer_token_env: Optional[str] = None
-    api_headers: Optional[Dict[str, str]] = None
+    file: str | None = None
+    api_call: str | None = None
+    api_query_params: list[str] | dict[str, str] | None = None
+    api_bearer_token: str | None = None
+    api_bearer_token_env: str | None = None
+    api_headers: dict[str, str] | None = None
 
     # True when the config names any data source, valid or not.
     def has_source(self) -> bool:
@@ -43,17 +43,17 @@ class APIDataSource:
     url: str
     # Dashboard URL query parameters to forward to the API, as a mapping
     # from the dashboard parameter name to the API parameter name.
-    forwarded_query_params: Dict[str, str] = field(default_factory=dict)
+    forwarded_query_params: dict[str, str] = field(default_factory=dict)
     # Resolved token for the `Authorization: Bearer` header, if any. Kept out
     # of the repr so logging or printing a source cannot leak it.
-    bearer_token: Optional[str] = field(default=None, repr=False)
+    bearer_token: str | None = field(default=None, repr=False)
     # Extra request headers. A legacy `X-Project-Id` header is sent as the
     # `project_id` query parameter instead; see the loader.
-    headers: Dict[str, str] = field(default_factory=dict)
+    headers: dict[str, str] = field(default_factory=dict)
 
 
 # A validated data source: exactly one of a file or an API.
-DataSource = Union[TSVDataSource, APIDataSource]
+DataSource = TSVDataSource | APIDataSource
 
 _API_ONLY_FIELDS = (
     "api_query_params",
@@ -67,8 +67,8 @@ _API_ONLY_FIELDS = (
 # name. At most one may be set; an empty token is rejected rather than
 # silently sending unauthenticated requests.
 def resolve_bearer_token(
-    token: Optional[str], token_env: Optional[str], owner: str = "API"
-) -> Optional[str]:
+    token: str | None, token_env: str | None, owner: str = "API"
+) -> str | None:
     if token is not None and token_env is not None:
         raise ConfigError(
             f"{owner} config cannot set both 'api_bearer_token' and "
@@ -173,7 +173,7 @@ class AppInput(BaseModel):
     mapping: Path
     qc_rules: Path
     qc_tests: Path
-    warnings: Optional[Path] = None
+    warnings: Path | None = None
 
 
 class SampleApiAction(BaseModel):
@@ -181,14 +181,14 @@ class SampleApiAction(BaseModel):
     api_call: str
     value_field: str
     method: str = "POST"
-    api_bearer_token: Optional[str] = None
-    api_bearer_token_env: Optional[str] = None
-    payload_field: Optional[str] = None
+    api_bearer_token: str | None = None
+    api_bearer_token_env: str | None = None
+    payload_field: str | None = None
     timeout_seconds: int = 30
     send_as_list: bool = True
     include_sample_ids: bool = False
     sample_ids_field: str = "sample_ids"
-    headers: Optional[Dict[str, str]] = None
+    headers: dict[str, str] | None = None
 
     @field_validator("method", mode="before")
     @classmethod
@@ -205,17 +205,17 @@ class SampleApiAction(BaseModel):
 
 class ReportModeConfig(BaseModel):
     enabled: bool = False
-    default_visible_sections: Dict[str, bool] = Field(default_factory=dict)
-    default_filters: Dict[str, Any] = Field(default_factory=dict)
+    default_visible_sections: dict[str, bool] = Field(default_factory=dict)
+    default_filters: dict[str, Any] = Field(default_factory=dict)
 
 
 class ColumnPresetConfig(BaseModel):
     default: str = "Standard"
-    presets: Dict[str, Any] = Field(default_factory=dict)
+    presets: dict[str, Any] = Field(default_factory=dict)
 
 
 class SampleDetailsConfig(BaseModel):
-    index_columns: Optional[List[str]] = None
+    index_columns: list[str] | None = None
 
 
 class DashboardConfig(BaseModel):
@@ -227,7 +227,7 @@ class DashboardConfig(BaseModel):
     debug_api: bool = False
     debug_diagnostics: bool = False
     report_mode: ReportModeConfig = Field(default_factory=ReportModeConfig)
-    sample_api_actions: List[SampleApiAction] = Field(default_factory=list)
+    sample_api_actions: list[SampleApiAction] = Field(default_factory=list)
 
     @field_validator("column_presets", "sample_details", mode="before")
     @classmethod
@@ -266,7 +266,7 @@ class AppConfig(BaseModel):
     input: AppInput
     dashboard: DashboardConfig = Field(default_factory=DashboardConfig)
     ui_styling: UIStylingConfig = Field(default_factory=UIStylingConfig)
-    priority_colors: Optional[Dict[Union[int, str], Any]] = None
+    priority_colors: dict[int | str, Any] | None = None
 
     @field_validator("ui_styling", mode="before")
     @classmethod
@@ -283,10 +283,10 @@ class LogConfig(BaseModel):
 class UQCMeConfig(BaseModel):
     title: str = "uQCme - Microbial QC Reporter"
     version: str = "0.9.4"
-    qc: Optional[QCConfig] = None
-    app: Optional[AppConfig] = None
+    qc: QCConfig | None = None
+    app: AppConfig | None = None
     log: LogConfig = Field(default_factory=LogConfig)
-    outcome_priorities: Optional[Dict[str, int]] = None
+    outcome_priorities: dict[str, int] | None = None
 
     @field_validator("qc", "app", mode="before")
     @classmethod

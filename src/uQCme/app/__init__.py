@@ -7,8 +7,8 @@ Note: This module requires the 'app' or 'all' extras to be installed:
 __all__ = ["main", "QCDashboard"]
 
 
+# Load dashboard objects lazily so app extras stay optional.
 def __getattr__(name):
-    """Load dashboard objects lazily so app extras stay optional."""
     if name in __all__:
         from uQCme.app.main import QCDashboard, main
 

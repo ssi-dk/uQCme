@@ -15,32 +15,22 @@ import re
 import sys
 from dataclasses import replace
 from html import escape
-import streamlit as st
-from streamlit.web import cli as stcli
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
+
 import pandas as pd
 import requests
+import streamlit as st
 import yaml
-from pathlib import Path
-from typing import Dict, Any, List, Optional
-from urllib.parse import urlencode, urlparse, urlunparse, parse_qs
+from streamlit.web import cli as stcli
+
 from uQCme.app.plot import (
     QCPlotter,
     build_quality_metric_catalog,
     get_plottable_quality_metric_columns,
 )
 from uQCme.app.styling import SpeciesSupportStyling
-from uQCme.core.species import SpeciesResolver, normalize_species, species_data_field
-from uQCme.core.loader import (
-    collect_duplicate_row_warnings,
-    get_unique_columns_from_mapping,
-    load_config_from_file,
-    load_data_from_api_with_debug,
-    load_data_from_source,
-    load_default_config,
-    prepare_loaded_data_frame,
-)
-from uQCme.core.identity import identity_label, runtime_identity
-from uQCme.core.engine import QCProcessor
 from uQCme.core.config import (
     APIDataSource,
     DataSource,
@@ -50,24 +40,35 @@ from uQCme.core.config import (
     resolve_bearer_token,
     to_data_source,
 )
+from uQCme.core.engine import QCProcessor
 from uQCme.core.exceptions import ConfigError, DataLoadError, ValidationError
+from uQCme.core.identity import identity_label, runtime_identity
+from uQCme.core.loader import (
+    collect_duplicate_row_warnings,
+    get_unique_columns_from_mapping,
+    load_config_from_file,
+    load_data_from_api_with_debug,
+    load_data_from_source,
+    load_default_config,
+    prepare_loaded_data_frame,
+)
+from uQCme.core.species import SpeciesResolver, normalize_species, species_data_field
 
 
+# Main class for the QC dashboard application.
 class QCDashboard:
-    """Main class for the QC dashboard application."""
-
-    def __init__(self, config_path: Optional[str]):
-        """Initialize the dashboard with configuration."""
+    # Initialize the dashboard with configuration.
+    def __init__(self, config_path: str | None):
         self.config_path = config_path
         self.config: UQCMeConfig = self._load_config(config_path)
         self.data: pd.DataFrame = pd.DataFrame()
-        self.mapping: Dict[str, Any] = {}
+        self.mapping: dict[str, Any] = {}
         self.qc_rules: pd.DataFrame = pd.DataFrame()
         self.qc_tests: pd.DataFrame = pd.DataFrame()
         self.plotter: QCPlotter = QCPlotter(self.config)
         self.report_mode = self._is_report_mode()
-        self.api_debug_info: Optional[Dict[str, Any]] = None
-        self.api_debug_error: Optional[str] = None
+        self.api_debug_info: dict[str, Any] | None = None
+        self.api_debug_error: str | None = None
 
     # Safe deployment diagnostics are independent of the existing raw API debug panel.
     def _render_identity(self):
@@ -87,8 +88,8 @@ class QCDashboard:
                     "Configuration identity excludes API endpoints, credentials and input data; it is not a complete payload checksum."
                 )
 
+    # Check if API debug mode is enabled in URL or dashboard config.
     def _is_api_debug_enabled(self) -> bool:
-        """Check if API debug mode is enabled in URL or dashboard config."""
         query_params = getattr(st, "query_params", None)
         if query_params is not None:
             query_debug = str(query_params.get("debug", "")).strip().lower()
@@ -130,8 +131,8 @@ class QCDashboard:
         self.api_debug_info["normalized_columns"] = prepared_df.columns.tolist()
         return prepared_df
 
+    # Render API debug details when enabled.
     def _render_api_debug_panel(self):
-        """Render API debug details when enabled."""
         if not self._is_api_debug_enabled():
             return
 
@@ -181,8 +182,8 @@ class QCDashboard:
                     st.write("**Loaded Data Preview:**")
                     st.dataframe(self.data.head(50), width="stretch")
 
+    # Detect report mode from env var, query param, or config.
     def _is_report_mode(self) -> bool:
-        """Detect report mode from env var, query param, or config."""
         env_mode = os.environ.get("UQCME_REPORT_MODE", "").strip().lower()
         if env_mode in {"1", "true", "yes"}:
             return True
@@ -197,8 +198,8 @@ class QCDashboard:
             return bool(self.config.app.dashboard.report_mode.enabled)
         return False
 
-    def _get_report_mode_config(self) -> Dict[str, Any]:
-        """Get report-mode defaults from dashboard config."""
+    # Get report-mode defaults from dashboard config.
+    def _get_report_mode_config(self) -> dict[str, Any]:
         if not self.config.app or not self.config.app.dashboard:
             return {"default_visible_sections": {}, "default_filters": {}}
         report_cfg = self.config.app.dashboard.report_mode
@@ -207,8 +208,8 @@ class QCDashboard:
             "default_filters": report_cfg.default_filters or {},
         }
 
+    # Apply config-defined report filters without UI input.
     def _apply_report_filters(self, data: pd.DataFrame) -> pd.DataFrame:
-        """Apply config-defined report filters without UI input."""
         if data.empty:
             return data
 
@@ -262,8 +263,8 @@ class QCDashboard:
         )
         return data.iloc[positions].copy()
 
-    def _load_config(self, config_path: Optional[str]) -> UQCMeConfig:
-        """Load configuration from YAML file or use defaults."""
+    # Load configuration from YAML file or use defaults.
+    def _load_config(self, config_path: str | None) -> UQCMeConfig:
         if config_path:
             try:
                 return load_config_from_file(config_path)
@@ -276,16 +277,16 @@ class QCDashboard:
         else:
             return self._get_default_config()
 
+    # Get default configuration using bundled files.
     def _get_default_config(self) -> UQCMeConfig:
-        """Get default configuration using bundled files."""
         try:
             return load_default_config()
         except ConfigError as e:
             st.error(f"Error loading default config: {e}")
             st.stop()
 
+    # Get dashboard configuration value with fallback to default.
     def _get_dashboard_config(self, key: str, default_value):
-        """Get dashboard configuration value with fallback to default."""
         if self.config.app and self.config.app.dashboard:
             return getattr(self.config.app.dashboard, key, default_value)
         return default_value
@@ -296,7 +297,7 @@ class QCDashboard:
     def _build_api_url_with_query_params(
         self,
         base_url: str,
-        api_query_params: Dict[str, str],
+        api_query_params: dict[str, str],
     ) -> str:
         if not api_query_params:
             return base_url
@@ -342,8 +343,8 @@ class QCDashboard:
 
         return new_url
 
+    # Load all required data files or from API.
     def load_data(self):
-        """Load all required data files or from API."""
         if not self.config.app:
             st.error("Configuration error: 'app' section missing.")
             st.stop()
@@ -354,7 +355,7 @@ class QCDashboard:
 
             # Load mapping configuration first as it's needed for validation
             mapping_path = self.config.app.input.mapping
-            with open(mapping_path, "r", encoding="utf-8") as f:
+            with open(mapping_path, encoding="utf-8") as f:
                 self.mapping = yaml.safe_load(f)
             # Load QC rules
             rules_path = self.config.app.input.qc_rules
@@ -432,11 +433,10 @@ class QCDashboard:
             st.error(f"Error loading configuration files: {e}")
             st.stop()
 
-    def _get_field_by_role(self, role: str) -> Optional[str]:
-        """Get field name from mapping by its role (e.g., 'id', 'outcome', 'action').
-
-        Searches the mapping configuration for fields with specific report roles.
-        """
+    # Get field name from mapping by its role (e.g., 'id', 'outcome', 'action').
+    #
+    # Searches the mapping configuration for fields with specific report roles.
+    def _get_field_by_role(self, role: str) -> str | None:
         sections = self.mapping.get("Sections", {})
 
         for section_data in sections.values():
@@ -476,24 +476,24 @@ class QCDashboard:
 
         return None
 
-    def _get_id_field(self) -> Optional[str]:
-        """Get the ID field name from mapping configuration."""
+    # Get the ID field name from mapping configuration.
+    def _get_id_field(self) -> str | None:
         return self._get_field_by_role("id")
 
-    def _get_outcome_field(self) -> Optional[str]:
-        """Get the QC outcome field name from mapping configuration."""
+    # Get the QC outcome field name from mapping configuration.
+    def _get_outcome_field(self) -> str | None:
         return self._get_field_by_role("outcome") or "qc_outcome"
 
-    def _get_action_field(self) -> Optional[str]:
-        """Get the QC action field name from mapping configuration."""
+    # Get the QC action field name from mapping configuration.
+    def _get_action_field(self) -> str | None:
         return self._get_field_by_role("action") or "qc_action"
 
-    def _get_species_field(self) -> Optional[str]:
-        """Get the species field name from mapping configuration."""
+    # Get the species field name from mapping configuration.
+    def _get_species_field(self) -> str | None:
         return species_data_field(self.mapping)
 
     # Resolve the detected-species source from the mapping configuration.
-    def _get_detected_species_field(self) -> Optional[str]:
+    def _get_detected_species_field(self) -> str | None:
         detected_field = None
         standard_detected_field = None
         detected_labels = {"detected species", "expected species"}
@@ -531,15 +531,15 @@ class QCDashboard:
         return "rMLST_match"
 
     # All species semantics use the same configured canonical names as QC.
-    def _get_species_aliases(self) -> Dict[str, List[str]]:
+    def _get_species_aliases(self) -> dict[str, list[str]]:
         SpeciesResolver.from_mapping(self.mapping)
         return self.mapping.get("SpeciesAliases", {})
 
     def _species_values_match(self, provided: Any, detected: Any) -> bool:
         return SpeciesResolver.from_mapping(self.mapping).matches(provided, detected)
 
+    # Get required fields from mapping configuration.
     def _get_required_fields(self) -> dict:
-        """Get required fields from mapping configuration."""
         required_fields = {
             "critical": [],  # Fields that will break core functionality
             "important": [],  # Fields that will break specific features
@@ -587,8 +587,8 @@ class QCDashboard:
 
         return required_fields
 
+    # Validate that API data contains required fields.
     def _validate_api_data(self, data: pd.DataFrame) -> pd.DataFrame:
-        """Validate that API data contains required fields."""
         if data.empty:
             raise ValueError("Data source returned no data")
 
@@ -616,8 +616,8 @@ class QCDashboard:
 
         return data
 
+    # Warn when sample_name is duplicated and not marked unique.
     def _warn_on_duplicate_sample_names(self, data: pd.DataFrame):
-        """Warn when sample_name is duplicated and not marked unique."""
         if data.empty or not self.mapping:
             return
 
@@ -628,8 +628,8 @@ class QCDashboard:
         for warning in collect_duplicate_row_warnings(data, ["sample_name"]):
             st.warning(warning)
 
+    # Set up the Streamlit page configuration.
     def setup_page(self):
-        """Set up the Streamlit page configuration."""
         st.set_page_config(
             page_title=self.config.title,
             page_icon="🔬",
@@ -637,12 +637,12 @@ class QCDashboard:
             initial_sidebar_state="expanded",
         )
 
+    # Render the application header.
     def render_header(self):
-        """Render the application header."""
         st.title("🔬 uQCme - Microbial Quality Control Dashboard")
 
+    # Render summary metrics at the top of the sidebar.
     def render_sidebar_metrics(self, filtered_data: pd.DataFrame, target=None):
-        """Render summary metrics at the top of the sidebar."""
         target = target or st.sidebar
         target.subheader("📊 Summary")
 
@@ -707,8 +707,8 @@ class QCDashboard:
             col2.metric("PASS", "N/A")
             col3.metric("Issues", "N/A")
 
+    # Get all fields that should have filters based on mapping config.
     def _get_filterable_fields(self, data: pd.DataFrame) -> list:
-        """Get all fields that should have filters based on mapping config."""
         filterable_fields = []
         seen_columns = set()
         sections_columns = self._get_columns_by_section(data)
@@ -732,10 +732,10 @@ class QCDashboard:
 
         return filterable_fields
 
+    # Create and apply numerical range filter.
     def _create_numerical_filter(
         self, filtered_data: pd.DataFrame, column: str, field_name: str
     ) -> pd.DataFrame:
-        """Create and apply numerical range filter."""
         unique_values = filtered_data[column].dropna()
 
         if len(unique_values) == 0:
@@ -781,10 +781,10 @@ class QCDashboard:
             range_condition = in_range | col_data.isna()
             return filtered_data[range_condition]
 
+    # Create and apply categorical dropdown filter.
     def _create_categorical_filter(
         self, filtered_data: pd.DataFrame, column: str, field_name: str
     ) -> pd.DataFrame:
-        """Create and apply categorical dropdown filter."""
         unique_values = filtered_data[column].dropna()
 
         if len(unique_values) == 0:
@@ -822,10 +822,10 @@ class QCDashboard:
 
         return filtered_data
 
+    # Create and apply text search filter.
     def _create_text_search_filter(
         self, filtered_data: pd.DataFrame, column: str, field_name: str
     ) -> pd.DataFrame:
-        """Create and apply text search filter."""
         # Check if filters should be reset
         reset_filters = st.session_state.get("filters_reset", False)
         default_value = ""
@@ -852,8 +852,8 @@ class QCDashboard:
 
         return filtered_data
 
+    # Clear all filter-related session state values and selections.
     def _clear_all_filters(self):
-        """Clear all filter-related session state values and selections."""
         # Set a reset flag instead of trying to modify widget values directly
         st.session_state["filters_reset"] = True
 
@@ -864,8 +864,8 @@ class QCDashboard:
         # Force a rerun to refresh the interface
         st.rerun()
 
+    # Render sidebar filters for data exploration.
     def render_sidebar_filters(self):
-        """Render sidebar filters for data exploration."""
         if self.report_mode:
             return self._apply_report_filters(self.data)
 
@@ -959,8 +959,8 @@ class QCDashboard:
 
         return filtered_data
 
-    def _get_columns_by_section(self, data: pd.DataFrame) -> Dict[str, list]:
-        """Get columns organized by section from mapping.yaml."""
+    # Get columns organized by section from mapping.yaml.
+    def _get_columns_by_section(self, data: pd.DataFrame) -> dict[str, list]:
         sections_columns = {}
 
         # Get sections from mapping
@@ -1041,7 +1041,7 @@ class QCDashboard:
 
     # Resolve Sample Details index columns from mapping metadata, with the
     # original four-column layout as a compatibility fallback.
-    def _get_sample_index_columns(self, data: pd.DataFrame) -> List[Dict[str, Any]]:
+    def _get_sample_index_columns(self, data: pd.DataFrame) -> list[dict[str, Any]]:
         cfg = self.config.app.dashboard.sample_details
         id_field = self._get_id_field()
 
@@ -1082,8 +1082,8 @@ class QCDashboard:
             )
         return columns
 
-    def _get_visible_section_defaults(self, sections_columns: Dict[str, list]):
-        """Return section default visibility and visible column counts."""
+    # Return section default visibility and visible column counts.
+    def _get_visible_section_defaults(self, sections_columns: dict[str, list]):
         defaults = {}
         column_counts = {}
 
@@ -1095,8 +1095,8 @@ class QCDashboard:
         return defaults, column_counts
 
     def _get_selectable_columns_by_section(
-        self, sections_columns: Dict[str, list]
-    ) -> Dict[str, list]:
+        self, sections_columns: dict[str, list]
+    ) -> dict[str, list]:
         selectable_sections = {}
         seen_columns = set()
 
@@ -1115,8 +1115,8 @@ class QCDashboard:
         return selectable_sections
 
     def _get_column_presets(
-        self, sections_columns: Dict[str, list]
-    ) -> tuple[Dict[str, Dict[str, Any]], Optional[str]]:
+        self, sections_columns: dict[str, list]
+    ) -> tuple[dict[str, dict[str, Any]], str | None]:
         preset_config = self.config.app.dashboard.column_presets
         raw_presets = preset_config.presets
 
@@ -1189,7 +1189,7 @@ class QCDashboard:
         return presets, default_preset
 
     def _sync_column_customizer(
-        self, selectable_sections: Dict[str, list], selected_columns: List[str]
+        self, selectable_sections: dict[str, list], selected_columns: list[str]
     ):
         selected_column_set = set(selected_columns)
 
@@ -1201,8 +1201,8 @@ class QCDashboard:
             ]
 
     def _render_column_view_controls(
-        self, sections_columns: Dict[str, list]
-    ) -> List[str]:
+        self, sections_columns: dict[str, list]
+    ) -> list[str]:
         active_key = "data_preview_active_preset"
         visible_key = "data_preview_visible_columns"
         base_key = "data_preview_customized_from"
@@ -1329,8 +1329,8 @@ class QCDashboard:
 
         return list(st.session_state[visible_key])
 
-    def _get_id_column(self, data: pd.DataFrame) -> Optional[str]:
-        """Get the column marked as ID field in mapping configuration."""
+    # Get the column marked as ID field in mapping configuration.
+    def _get_id_column(self, data: pd.DataFrame) -> str | None:
         sections_columns = self._get_columns_by_section(data)
 
         for section_cols in sections_columns.values():
@@ -1340,8 +1340,8 @@ class QCDashboard:
 
         return None
 
-    def _format_sample_metric_value(self, value) -> Optional[str]:
-        """Format a single sample metric value for display."""
+    # Format a single sample metric value for display.
+    def _format_sample_metric_value(self, value) -> str | None:
         if value is None:
             return None
         try:
@@ -1368,13 +1368,13 @@ class QCDashboard:
 
         return f"{numeric_float:,.4f}".rstrip("0").rstrip(".")
 
+    # Return quality metric catalog for the current dashboard data.
     def _get_quality_metric_catalog(self, data: pd.DataFrame):
-        """Return quality metric catalog for the current dashboard data."""
         qc_rules = getattr(self, "qc_rules", pd.DataFrame())
         return build_quality_metric_catalog(data, self.mapping, qc_rules)
 
+    # Render a compact note for quality metrics omitted from plots.
     def _render_non_plottable_quality_metrics(self, catalog):
-        """Render a compact note for quality metrics omitted from plots."""
         omitted = [entry for entry in catalog if not entry.plottable]
         if not omitted:
             return
@@ -1391,10 +1391,10 @@ class QCDashboard:
         ]
         st.dataframe(pd.DataFrame(omitted_rows), width="stretch", hide_index=True)
 
+    # Return display-ready quality metric name/value pairs for a sample.
     def _get_sample_quality_metric_entries(
         self, filtered_data: pd.DataFrame, sample_data: pd.Series
-    ) -> List[tuple[str, str]]:
-        """Return display-ready quality metric name/value pairs for a sample."""
+    ) -> list[tuple[str, str]]:
         metric_entries = []
         for entry in self._get_quality_metric_catalog(filtered_data):
             if not entry.value_available or entry.data_column not in sample_data.index:
@@ -1410,8 +1410,8 @@ class QCDashboard:
 
         return metric_entries
 
+    # Get color for QC action based on action type.
     def _get_qc_action_color(self, action: str) -> str:
-        """Get color for QC action based on action type."""
         # Map actions to colors
         action_colors = {
             "none": "#00AA00",  # Green for no action needed
@@ -1448,10 +1448,10 @@ class QCDashboard:
             self._get_species_aliases(),
         )
 
+    # Get ordered columns based on visible sections.
     def _get_ordered_columns_with_sections(
-        self, data: pd.DataFrame, visible_sections: Dict[str, bool]
+        self, data: pd.DataFrame, visible_sections: dict[str, bool]
     ) -> list:
-        """Get ordered columns based on visible sections."""
         ordered_cols = []
         sections_columns = self._get_columns_by_section(data)
 
@@ -1481,15 +1481,15 @@ class QCDashboard:
 
         return ordered_cols
 
-    def _render_plotly_chart(self, fig, key: str, title: Optional[str] = None):
-        """Helper method to render plotly charts with consistent styling."""
+    # Helper method to render plotly charts with consistent styling.
+    def _render_plotly_chart(self, fig, key: str, title: str | None = None):
         if title:
             st.subheader(title)
         if fig:
             st.plotly_chart(fig, width="content", key=key)
 
+    # Return a table height capped by config and sized to visible rows.
     def _get_table_height(self, row_count: int) -> int:
-        """Return a table height capped by config and sized to visible rows."""
         max_height = self._get_dashboard_config("table_height", 3600)
         header_height = 38
         row_height = 35
@@ -1498,10 +1498,10 @@ class QCDashboard:
         natural_height = header_height + (visible_rows * row_height) + frame_padding
         return min(max_height, natural_height)
 
+    # Helper method to render dataframe with selection checkboxes.
     def _render_styled_dataframe(
         self, filtered_data: pd.DataFrame, column_order: list, key: str
     ):
-        """Helper method to render dataframe with selection checkboxes."""
         # Initialize session state for selected samples
         if "selected_samples" not in st.session_state:
             st.session_state.selected_samples = set()
@@ -1611,8 +1611,8 @@ class QCDashboard:
                 st.session_state.selected_samples.clear()
                 st.rerun()
 
+    # Get rows corresponding to currently selected samples.
     def _get_selected_sample_rows(self, data: pd.DataFrame) -> pd.DataFrame:
-        """Get rows corresponding to currently selected samples."""
         if data.empty:
             return data.head(0)
 
@@ -1628,10 +1628,10 @@ class QCDashboard:
         row_filter = data[id_column].astype(str).isin(selected_ids)
         return data[row_filter]
 
+    # Call the configured API action for the selected rows.
     def _trigger_sample_api_action(
         self, action: SampleApiAction, selected_rows: pd.DataFrame, id_column: str
     ) -> requests.Response:
-        """Call the configured API action for the selected rows."""
         if action.value_field not in selected_rows.columns:
             raise ValueError(
                 f"Configured value_field '{action.value_field}' "
@@ -1659,7 +1659,7 @@ class QCDashboard:
                 selected_rows[id_column].astype(str).tolist()
             )
 
-        request_kwargs: Dict[str, Any] = {
+        request_kwargs: dict[str, Any] = {
             "method": action.method,
             "url": action.api_call,
             "timeout": action.timeout_seconds,
@@ -1684,8 +1684,8 @@ class QCDashboard:
         response.raise_for_status()
         return response
 
+    # Render config-driven API action buttons for selected samples.
     def render_sample_api_actions(self, filtered_data: pd.DataFrame):
-        """Render config-driven API action buttons for selected samples."""
         if self.report_mode:
             return
 
@@ -1727,8 +1727,8 @@ class QCDashboard:
                         except Exception as e:
                             st.error(f"'{action.label}' failed: {e}")
 
+    # Render the data tab.
     def render_data_tab(self, filtered_data: pd.DataFrame):
-        """Render the data tab."""
         # st.header("📊 Data")
 
         sections_columns = self._get_columns_by_section(filtered_data)
@@ -1811,8 +1811,8 @@ class QCDashboard:
                         f"- **{field_name}**: `{mapping_key}`{extra_info}{explanation}"
                     )
 
+    # Render config-driven table-only report view.
     def render_report_tab(self, filtered_data: pd.DataFrame):
-        """Render config-driven table-only report view."""
         report_cfg = self._get_report_mode_config()
         default_sections = report_cfg.get("default_visible_sections", {})
 
@@ -1878,8 +1878,8 @@ class QCDashboard:
         )
         st.markdown(report_table_html, unsafe_allow_html=True)
 
+    # Render the overview tab with summary statistics.
     def render_overview_tab(self, filtered_data: pd.DataFrame):
-        """Render the overview tab with summary statistics."""
         # st.header("📈 Overview")
         metric_catalog = self._get_quality_metric_catalog(filtered_data)
         plottable_metrics = get_plottable_quality_metric_columns(metric_catalog)
@@ -1926,8 +1926,8 @@ class QCDashboard:
             "Metrics Correlation",
         )
 
+    # Render quality metrics visualizations.
     def render_quality_metrics_tab(self, filtered_data: pd.DataFrame):
-        """Render quality metrics visualizations."""
         # st.header("🔍 Quality Metrics")
         metric_catalog = self._get_quality_metric_catalog(filtered_data)
         available_cols = get_plottable_quality_metric_columns(metric_catalog)
@@ -2088,10 +2088,10 @@ class QCDashboard:
         filtered_data: pd.DataFrame,
         sample_data: pd.Series,
         id_field: str,
-        outcome_field: Optional[str],
-        action_field: Optional[str],
-        species_field: Optional[str],
-        detected_species_field: Optional[str],
+        outcome_field: str | None,
+        action_field: str | None,
+        species_field: str | None,
+        detected_species_field: str | None,
     ):
         basic_col, metrics_col, rules_col = st.columns(
             [1, 1, 1],
@@ -2179,8 +2179,8 @@ class QCDashboard:
             else:
                 st.write("✅ No failed rules")
 
+    # Render detailed sample information.
     def render_sample_details_tab(self, filtered_data: pd.DataFrame):
-        """Render detailed sample information."""
         # st.header("🔬 Sample Details")
 
         id_field = self._get_id_field()
@@ -2202,7 +2202,7 @@ class QCDashboard:
         index_columns = self._get_sample_index_columns(filtered_data)
         navigation_rows = []
 
-        def display_value(sample_data, field_name: Optional[str]) -> str:
+        def display_value(sample_data, field_name: str | None) -> str:
             if field_name is None or field_name not in sample_data:
                 return "—"
             value = sample_data[field_name]
@@ -2274,8 +2274,8 @@ class QCDashboard:
             st.markdown("[Back to sample index](#sample-index)")
             st.markdown("---")
 
+    # Render the QC tests configuration tab.
     def render_qc_tests_tab(self):
-        """Render the QC tests configuration tab."""
         # st.header("⚙️ QC Tests Configuration")
 
         if self.qc_tests.empty:
@@ -2419,8 +2419,8 @@ class QCDashboard:
                 rules_df = pd.DataFrame(rules_table_data)
                 st.dataframe(rules_df, width="stretch", hide_index=True)
 
+    # Get table data for a list of rule IDs.
     def _get_rules_table_data(self, rule_ids: list) -> list:
-        """Get table data for a list of rule IDs."""
         rules_table_data = []
         for rule_id in rule_ids:
             matching_rules = self.qc_rules[self.qc_rules["rule_id"] == rule_id]
@@ -2472,8 +2472,8 @@ class QCDashboard:
                 fallback = fallback or field_name
         return fallback
 
+    # Render the warnings tab showing processing warnings and issues.
     def render_warnings_tab(self):
-        """Render the warnings tab showing processing warnings and issues."""
         # st.header("⚠️ Processing Warnings")
 
         if self.warnings is None or self.warnings.empty:
@@ -2607,8 +2607,8 @@ class QCDashboard:
                         f"**{warning_type}:** {count} warnings ({percentage:.1f}%)"
                     )
 
+    # Process an uploaded raw data file and update self.data.
     def _process_uploaded_file(self, uploaded_file) -> bool:
-        """Process an uploaded raw data file and update self.data."""
         try:
             with st.spinner("Processing data..."):
                 # Try to read as TSV first (standard for this tool)
@@ -2691,8 +2691,8 @@ class QCDashboard:
             st.error(f"Data was not processed successfully: {e}")
             return False
 
+    # Run the Streamlit application.
     def run(self):
-        """Run the Streamlit application."""
         # Setup page
         self.setup_page()
 
@@ -2833,8 +2833,8 @@ class QCDashboard:
                 self.render_warnings_tab()
 
 
+# Internal function to run the dashboard logic.
 def _run_dashboard():
-    """Internal function to run the dashboard logic."""
     # Get config path from environment variable (set in main())
     config_path = os.environ.get("UQCME_CONFIG_PATH")
 
@@ -2865,8 +2865,8 @@ def _run_dashboard():
     dashboard.run()
 
 
+# Entry point for the application script.
 def main():
-    """Entry point for the application script."""
     if st.runtime.exists():
         _run_dashboard()
     else:

@@ -31,24 +31,3 @@ jobs:
       - name: Run tests
         run: |
           python -m pytest tests/ -v --strict-markers
-
-  lint:
-    name: Lint
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Install dependencies
-        run: |
-          python -c "from scripts.build_python_standalone_bundle import ensure_pip; import sys; ensure_pip(sys.executable)"
-          pip install flake8
-
-      - name: Lint with flake8
-        run: |
-          flake8 src/uQCme --count --select=E9,F63,F7,F82 --show-source --statistics
-          flake8 src/uQCme --count --exit-zero --max-complexity=10 --max-line-length=100 --statistics

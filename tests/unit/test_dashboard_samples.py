@@ -9,8 +9,8 @@ from tests.support.dashboard import _bare_dashboard
 dashboard_main = importlib.import_module("uQCme.app.main")
 
 
+# Sample details should show plottable and categorical metric values.
 def test_sample_details_renders_numeric_string_quality_metrics(streamlit_stub):
-    """Sample details should show plottable and categorical metric values."""
     streamlit_stub.reset()
     dashboard = _bare_dashboard()
     dashboard.mapping = {

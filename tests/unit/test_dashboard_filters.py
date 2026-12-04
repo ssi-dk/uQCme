@@ -2,13 +2,13 @@ import importlib
 
 import pandas as pd
 
-from tests.support.dashboard import _ContextStub, _bare_dashboard
+from tests.support.dashboard import _bare_dashboard, _ContextStub
 
 dashboard_main = importlib.import_module("uQCme.app.main")
 
 
+# Summary metrics should render in the sidebar above filter controls.
 def test_sidebar_summary_stays_at_top_of_left_panel(streamlit_stub):
-    """Summary metrics should render in the sidebar above filter controls."""
     streamlit_stub.reset()
     dashboard = _bare_dashboard()
     data = pd.DataFrame(
@@ -31,8 +31,8 @@ def test_sidebar_summary_stays_at_top_of_left_panel(streamlit_stub):
     )
 
 
+# Duplicate mapped columns should not create duplicate Streamlit keys.
 def test_filterable_fields_deduplicates_reused_data_columns():
-    """Duplicate mapped columns should not create duplicate Streamlit keys."""
     dashboard = _bare_dashboard()
     dashboard.mapping = {
         "Sections": {

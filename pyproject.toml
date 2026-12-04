@@ -2,11 +2,6 @@
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
-[tool.automation.standalone]
-task = "build-standalone"
-path = "packaging/dist/uqcme-dashboard-standalone.tar.gz"
-launcher = "uqcme"
-
 [project]
 name = "uQCme"
 dynamic = ["version"]
@@ -52,12 +47,16 @@ all = [
     "plotly>=5.15.0",
     "openpyxl>=3.0.0",
 ]
-# Development dependencies
+
+# Tools for tests, linting and standalone bundle builds. `uv sync` installs
+# this group by default; the project itself is included with the app extra so
+# the dashboard tests can run.
+[dependency-groups]
 dev = [
-    "streamlit>=1.28.0",
-    "plotly>=5.15.0",
-    "openpyxl>=3.0.0",
-    "pytest>=9.0.0",
+    "uQCme[app]",
+    "pytest>=9.0.1,<10",
+    "ruff>=0.17,<0.18",
+    "getpybs>=0.1.0",
 ]
 
 [project.scripts]
@@ -91,8 +90,8 @@ markers = [
     "dashboard_smoke: dashboard process startup and HTTP smoke tests",
 ]
 
-# Ruff's default rule set changes between minor versions, so pin the range
-# to the one the lint workflow uses and update both together.
+# Ruff's default rule set changes between minor versions, so require the
+# range the dev dependency group pins and update both together.
 [tool.ruff]
 required-version = ">=0.17,<0.18"
 target-version = "py312"

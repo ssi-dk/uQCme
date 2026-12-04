@@ -53,6 +53,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Raw YAML data sections (`RawDataInput`) are validated into typed
   `TSVDataSource`/`APIDataSource` objects before loading; the CLI and dashboard
   share one bundled-defaults loader.
+- Development uses uv in place of Pixi. `pyproject.toml` is the only
+  dependency list, pinned by `uv.lock`; the `dev` extra is now a `dev`
+  dependency group. CI tests, lints and builds from the lock file.
+- Standalone bundles are built for Linux aarch64 as well as x86-64, and each
+  release asset has a `.sha256` file. Runtime downloads follow the build
+  host's architecture unless `--architecture` is given.
+
+### Removed
+
+- The Anaconda package: the conda recipes, the conda build and upload tasks,
+  and the Anaconda publishing workflow. The stale `requirements.txt` is gone
+  too; install from `pyproject.toml`.
+- PyPI publishing, together with the workflow that attached the sdist and
+  wheel to GitHub Releases. Releases now carry only the standalone bundles;
+  versions already on PyPI stay there but get no updates.
 
 ## [0.9.4] - 2026-10-23
 

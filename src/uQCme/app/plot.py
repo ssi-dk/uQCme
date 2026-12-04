@@ -19,6 +19,7 @@ import plotly.graph_objects as go
 
 from uQCme.app.styling import SpeciesSupportStyling
 from uQCme.core.config import UQCMeConfig
+from uQCme.core.mapping import EMPTY_MAPPING, MappingConfig
 
 
 # A mapped quality metric and whether it can be plotted.
@@ -48,15 +49,6 @@ def _coerce_metric_columns(data: pd.DataFrame, metrics: Iterable[str]) -> pd.Dat
         if metric in plot_data.columns:
             plot_data[metric] = _to_numeric_values(plot_data[metric])
     return plot_data
-
-
-# Normalize scalar/list config values to a list.
-def _as_list(value) -> list:
-    if value is None:
-        return []
-    if isinstance(value, list):
-        return value
-    return [value]
 
 
 # Return ordered, non-empty string values.
@@ -98,7 +90,7 @@ def _metric_column_status(
 
 
 # Extract mapping metadata used to define quality metrics.
-def _mapping_metric_metadata(mapping_config: dict[str, Any] | None) -> dict:
+def _mapping_metric_metadata(mapping: MappingConfig) -> dict:
     metadata = {
         "by_data": {},
         "by_qc": {},
@@ -107,56 +99,31 @@ def _mapping_metric_metadata(mapping_config: dict[str, Any] | None) -> dict:
         "excluded_qc": set(),
     }
 
-    if not mapping_config or "Sections" not in mapping_config:
-        return metadata
+    for mapped in mapping.data_fields():
+        # An explicit quality_metric wins; id fields are excluded and fields
+        # used by QC rules included by default.
+        is_excluded = mapped.quality_metric is False or (
+            mapped.is_id and mapped.quality_metric is not True
+        )
+        is_included = mapped.quality_metric is True or bool(mapped.qc_fields)
+        item = {
+            "label": mapped.name,
+            "data_column": mapped.data_column,
+            "section": mapped.section,
+            "qc_mappings": mapped.qc_fields,
+            "excluded": is_excluded,
+            "included": is_included and not is_excluded,
+        }
 
-    for section_name, section_data in mapping_config.get("Sections", {}).items():
-        if not isinstance(section_data, dict):
-            continue
+        metadata["by_data"].setdefault(mapped.data_column, item)
+        for qc_mapping in mapped.qc_fields:
+            metadata["by_qc"].setdefault(qc_mapping, item)
 
-        for field_name, field_config in section_data.items():
-            if not isinstance(field_config, dict):
-                continue
-
-            data_mapping = field_config.get("data", {}).get("mapping")
-            if not isinstance(data_mapping, str) or not data_mapping:
-                continue
-
-            qc_mappings = _as_list(field_config.get("QC", {}).get("mapping"))
-            qc_mappings = [
-                str(mapping)
-                for mapping in qc_mappings
-                if mapping is not None and str(mapping).strip()
-            ]
-            report_config = field_config.get("report", {}) or {}
-            quality_metric_flag = report_config.get("quality_metric")
-            is_id_field = report_config.get("id") is True
-            has_qc_mapping = bool(qc_mappings)
-            is_excluded = quality_metric_flag is False or (
-                is_id_field and quality_metric_flag is not True
-            )
-            is_included = quality_metric_flag is True or has_qc_mapping
-
-            item = {
-                "label": field_name,
-                "data_column": data_mapping,
-                "section": section_name,
-                "qc_mappings": tuple(qc_mappings),
-                "excluded": is_excluded,
-                "included": is_included and not is_excluded,
-            }
-
-            metadata["by_data"].setdefault(data_mapping, item)
-            for qc_mapping in qc_mappings:
-                metadata["by_qc"].setdefault(qc_mapping, item)
-
-            if is_excluded:
-                metadata["excluded_data"].add(data_mapping)
-                metadata["excluded_qc"].update(qc_mappings)
-                continue
-
-            if is_included:
-                metadata["included"].append(item)
+        if is_excluded:
+            metadata["excluded_data"].add(mapped.data_column)
+            metadata["excluded_qc"].update(mapped.qc_fields)
+        elif is_included:
+            metadata["included"].append(item)
 
     return metadata
 
@@ -169,10 +136,10 @@ def _metric_key(data_column: str) -> str:
 # Build quality metric catalog from rules and mapping configuration.
 def build_quality_metric_catalog(
     data: pd.DataFrame,
-    mapping_config: dict[str, Any] | None = None,
+    mapping: MappingConfig = EMPTY_MAPPING,
     qc_rules: pd.DataFrame | None = None,
 ) -> list[QualityMetricCatalogEntry]:
-    mapping_metadata = _mapping_metric_metadata(mapping_config)
+    mapping_metadata = _mapping_metric_metadata(mapping)
     catalog_records: dict[str, dict[str, Any]] = {}
 
     def add_metric(
@@ -577,9 +544,9 @@ class QCPlotter:
 
 # Get available numeric metrics, excluding mapping-defined non-metrics.
 def get_available_metrics(
-    data: pd.DataFrame, mapping_config: dict[str, Any] | None = None
+    data: pd.DataFrame, mapping: MappingConfig = EMPTY_MAPPING
 ) -> list:
-    excluded_columns = _mapping_metric_metadata(mapping_config)["excluded_data"]
+    excluded_columns = _mapping_metric_metadata(mapping)["excluded_data"]
     available_metrics = []
     for col in data.columns:
         if col in excluded_columns:
@@ -594,9 +561,9 @@ def get_available_metrics(
 
 # Validate that a metric can be used for plotting.
 def validate_metric_for_plotting(
-    data: pd.DataFrame, metric: str, mapping_config: dict[str, Any] | None = None
+    data: pd.DataFrame, metric: str, mapping: MappingConfig = EMPTY_MAPPING
 ) -> bool:
-    excluded_columns = _mapping_metric_metadata(mapping_config)["excluded_data"]
+    excluded_columns = _mapping_metric_metadata(mapping)["excluded_data"]
     if metric not in data.columns or metric in excluded_columns:
         return False
 

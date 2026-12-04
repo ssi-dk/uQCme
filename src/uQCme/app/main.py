@@ -22,7 +22,6 @@ from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 import pandas as pd
 import requests
 import streamlit as st
-import yaml
 from streamlit.web import cli as stcli
 
 from uQCme.app.plot import (
@@ -45,14 +44,14 @@ from uQCme.core.exceptions import ConfigError, DataLoadError, ValidationError
 from uQCme.core.identity import identity_label, runtime_identity
 from uQCme.core.loader import (
     collect_duplicate_row_warnings,
-    get_unique_columns_from_mapping,
     load_config_from_file,
     load_data_from_api_with_debug,
     load_data_from_source,
     load_default_config,
     prepare_loaded_data_frame,
 )
-from uQCme.core.species import SpeciesResolver, normalize_species, species_data_field
+from uQCme.core.mapping import EMPTY_MAPPING, MappingConfig, load_mapping
+from uQCme.core.species import SpeciesResolver, normalize_species
 
 
 # Main class for the QC dashboard application.
@@ -62,7 +61,7 @@ class QCDashboard:
         self.config_path = config_path
         self.config: UQCMeConfig = self._load_config(config_path)
         self.data: pd.DataFrame = pd.DataFrame()
-        self.mapping: dict[str, Any] = {}
+        self.mapping: MappingConfig = EMPTY_MAPPING
         self.qc_rules: pd.DataFrame = pd.DataFrame()
         self.qc_tests: pd.DataFrame = pd.DataFrame()
         self.plotter: QCPlotter = QCPlotter(self.config)
@@ -354,9 +353,7 @@ class QCDashboard:
             self.api_debug_error = None
 
             # Load mapping configuration first as it's needed for validation
-            mapping_path = self.config.app.input.mapping
-            with open(mapping_path, encoding="utf-8") as f:
-                self.mapping = yaml.safe_load(f)
+            self.mapping = load_mapping(self.config.app.input.mapping)
             # Load QC rules
             rules_path = self.config.app.input.qc_rules
             self.qc_rules = pd.read_csv(rules_path, sep="\t")
@@ -436,93 +433,39 @@ class QCDashboard:
     # Get field name from mapping by its role (e.g., 'id', 'outcome', 'action').
     #
     # Searches the mapping configuration for fields with specific report roles.
-    def _get_field_by_role(self, role: str) -> str | None:
-        sections = self.mapping.get("Sections", {})
-
-        for section_data in sections.values():
-            for field_name, field_config in section_data.items():
-                if not isinstance(field_config, dict):
-                    continue
-
-                report_config = field_config.get("report", {})
-                data_config = field_config.get("data", {})
-                qc_config = field_config.get("QC", {})
-
-                # Check for specific roles
-                if role == "id" and report_config.get("id"):
-                    # Return the QC mapping (output column name) if available
-                    return qc_config.get("mapping") or data_config.get("mapping")
-                elif role == "outcome" and data_config.get("mapping") == "qc_outcome":
-                    return "qc_outcome"
-                elif role == "action" and data_config.get("mapping") == "qc_action":
-                    return "qc_action"
-                elif (
-                    role == "failed_rules"
-                    and data_config.get("mapping") == "failed_rules"
-                ):
-                    return "failed_rules"
-                elif (
-                    role == "passed_rules"
-                    and data_config.get("mapping") == "passed_rules"
-                ):
-                    return "passed_rules"
-                elif role == "species":
-                    qc_mapping = qc_config.get("mapping")
-                    if qc_mapping:
-                        if isinstance(qc_mapping, list) and "species" in qc_mapping:
-                            return "species"
-                        elif qc_mapping == "species":
-                            return "species"
-
-        return None
-
     # Get the ID field name from mapping configuration.
     def _get_id_field(self) -> str | None:
-        return self._get_field_by_role("id")
+        return self.mapping.id_column
 
     # Get the QC outcome field name from mapping configuration.
     def _get_outcome_field(self) -> str | None:
-        return self._get_field_by_role("outcome") or "qc_outcome"
+        return "qc_outcome"
 
     # Get the QC action field name from mapping configuration.
     def _get_action_field(self) -> str | None:
-        return self._get_field_by_role("action") or "qc_action"
+        return "qc_action"
 
     # Get the species field name from mapping configuration.
     def _get_species_field(self) -> str | None:
-        return species_data_field(self.mapping)
+        return self.mapping.species_column
 
     # Resolve the detected-species source from the mapping configuration.
     def _get_detected_species_field(self) -> str | None:
         detected_field = None
         standard_detected_field = None
         detected_labels = {"detected species", "expected species"}
-        sections = self.mapping.get("Sections", {})
 
-        if not isinstance(sections, dict):
-            return "rMLST_match"
-
-        for section_data in sections.values():
-            if not isinstance(section_data, dict):
-                continue
-
-            for field_name, field_config in section_data.items():
-                if not isinstance(field_config, dict):
-                    continue
-
-                data_mapping = field_config.get("data", {}).get("mapping")
-                if not isinstance(data_mapping, str) or not data_mapping.strip():
-                    continue
-
-                normalized_field_name = str(field_name).strip().casefold()
-                if detected_field is None and normalized_field_name in detected_labels:
-                    detected_field = data_mapping
-
-                if (
-                    standard_detected_field is None
-                    and data_mapping.strip().casefold() == "rmlst_match"
-                ):
-                    standard_detected_field = data_mapping
+        for mapped in self.mapping.data_fields():
+            if (
+                detected_field is None
+                and mapped.name.strip().casefold() in detected_labels
+            ):
+                detected_field = mapped.data_column
+            if (
+                standard_detected_field is None
+                and mapped.data_column.strip().casefold() == "rmlst_match"
+            ):
+                standard_detected_field = mapped.data_column
 
         if detected_field is not None:
             return detected_field
@@ -531,9 +474,9 @@ class QCDashboard:
         return "rMLST_match"
 
     # All species semantics use the same configured canonical names as QC.
-    def _get_species_aliases(self) -> dict[str, list[str]]:
+    def _get_species_aliases(self) -> dict[str, tuple[str, ...]]:
         SpeciesResolver.from_mapping(self.mapping)
-        return self.mapping.get("SpeciesAliases", {})
+        return self.mapping.species_aliases
 
     def _species_values_match(self, provided: Any, detected: Any) -> bool:
         return SpeciesResolver.from_mapping(self.mapping).matches(provided, detected)
@@ -565,20 +508,11 @@ class QCDashboard:
         if action_field:
             important_fields.append(action_field)
 
-        # Get field mappings from configuration
-        sections = self.mapping.get("Sections", {})
-
-        for section_data in sections.values():
-            for field_config in section_data.values():
-                if not isinstance(field_config, dict):
-                    continue
-
-                mapping_key = field_config.get("data", {}).get("mapping")
-                if mapping_key:
-                    if mapping_key in critical_fields:
-                        required_fields["critical"].append(mapping_key)
-                    elif mapping_key in important_fields:
-                        required_fields["important"].append(mapping_key)
+        for mapped in self.mapping.data_fields():
+            if mapped.data_column in critical_fields:
+                required_fields["critical"].append(mapped.data_column)
+            elif mapped.data_column in important_fields:
+                required_fields["important"].append(mapped.data_column)
 
         # Add fallback for critical fields if not found in mapping
         for field in critical_fields:
@@ -618,10 +552,10 @@ class QCDashboard:
 
     # Warn when sample_name is duplicated and not marked unique.
     def _warn_on_duplicate_sample_names(self, data: pd.DataFrame):
-        if data.empty or not self.mapping:
+        if data.empty or not self.mapping.fields:
             return
 
-        unique_columns = set(get_unique_columns_from_mapping(self.mapping))
+        unique_columns = set(self.mapping.unique_columns())
         if "sample_name" in unique_columns:
             return
 
@@ -963,51 +897,27 @@ class QCDashboard:
     def _get_columns_by_section(self, data: pd.DataFrame) -> dict[str, list]:
         sections_columns = {}
 
-        # Get sections from mapping
-        sections = self.mapping.get("Sections", {})
-
-        for section_name, section_data in sections.items():
+        for section_name in self.mapping.sections:
             section_cols = []
 
-            for field_name, field_config in section_data.items():
-                # Skip if field_config is not a dict (e.g., boolean values)
-                if not isinstance(field_config, dict):
-                    continue
-
-                # Try data.mapping first, then QC.mapping as fallback
-                mapping_key = field_config.get("data", {}).get("mapping")
-                qc_mapping = field_config.get("QC", {}).get("mapping")
-
-                # Determine which column to use based on what exists in the data
-                actual_column = None
-                if mapping_key and mapping_key in data.columns:
-                    actual_column = mapping_key
-                elif qc_mapping:
-                    # QC mapping can be a string or list
-                    if isinstance(qc_mapping, str) and qc_mapping in data.columns:
-                        actual_column = qc_mapping
-                    elif isinstance(qc_mapping, list):
-                        for qc_col in qc_mapping:
-                            if qc_col in data.columns:
-                                actual_column = qc_col
-                                break
-
-                if actual_column:
-                    # Get report configuration
-                    report_config = field_config.get("report", {})
-
-                    # Include hidden fields in the section but mark them
-                    is_hidden = field_config.get("hidden", False) or report_config.get(
-                        "hidden", False
+            for mapped in self.mapping.section_fields(section_name):
+                # Use the data column if present, else the first QC name present
+                if mapped.data_column in data.columns:
+                    actual_column = mapped.data_column
+                else:
+                    actual_column = next(
+                        (q for q in mapped.qc_fields if q in data.columns), None
                     )
 
+                if actual_column is not None:
+                    # Include hidden fields in the section but mark them
                     section_cols.append(
                         {
                             "column": actual_column,
-                            "field_name": field_name,
-                            "hidden": is_hidden,
-                            "filter": report_config.get("filter", False),
-                            "id": report_config.get("id", False),
+                            "field_name": mapped.name,
+                            "hidden": mapped.hidden,
+                            "filter": mapped.filter,
+                            "id": mapped.is_id,
                         }
                     )
 
@@ -1046,18 +956,9 @@ class QCDashboard:
         id_field = self._get_id_field()
 
         mapped_fields = {}
-
-        for section in self.mapping.get("Sections", {}).values():
-            if not isinstance(section, dict):
-                continue
-            for field_name, definition in section.items():
-                if not isinstance(definition, dict):
-                    continue
-                data_mapping = definition.get("data", {}).get("mapping")
-                if data_mapping:
-                    mapped_fields[data_mapping] = definition.get("report", {}).get(
-                        "label", field_name
-                    )
+        for mapped in self.mapping.data_fields():
+            label = mapped.name if mapped.label is None else mapped.label
+            mapped_fields[mapped.data_column] = label
 
         columns = []
 
@@ -1137,7 +1038,6 @@ class QCDashboard:
             }
             for section_name, section_columns in sections_columns.items()
         }
-        configured_sections = self.mapping.get("Sections", {})
         presets = {}
         for preset_name, raw_preset in raw_presets.items():
             if not isinstance(raw_preset, dict):
@@ -1150,8 +1050,7 @@ class QCDashboard:
                 resolved_columns = list(all_columns)
             elif isinstance(configured_columns, dict):
                 for section_name, field_names in configured_columns.items():
-                    section_config = configured_sections.get(section_name)
-                    if not isinstance(section_config, dict):
+                    if section_name not in self.mapping.sections:
                         raise ConfigError(
                             f"Unknown section '{section_name}' in column "
                             f"preset '{preset_name}'."
@@ -1162,8 +1061,11 @@ class QCDashboard:
                             f"'{preset_name}' must be a list."
                         )
 
+                    section_field_names = {
+                        f.name for f in self.mapping.section_fields(section_name)
+                    }
                     for field_name in field_names:
-                        if not isinstance(section_config.get(field_name), dict):
+                        if field_name not in section_field_names:
                             raise ConfigError(
                                 f"Unknown field '{section_name}.{field_name}' "
                                 f"in column preset '{preset_name}'."
@@ -2024,24 +1926,7 @@ class QCDashboard:
 
     # Resolve a QC rule field to the corresponding processed-data column.
     def _get_rule_data_field(self, rule_field: str) -> str:
-        sections = self.mapping.get("Sections", {})
-        for section_data in sections.values():
-            if not isinstance(section_data, dict):
-                continue
-
-            for field_config in section_data.values():
-                if not isinstance(field_config, dict):
-                    continue
-
-                data_mapping = field_config.get("data", {}).get("mapping")
-                qc_mapping = field_config.get("QC", {}).get("mapping")
-                if isinstance(qc_mapping, str):
-                    qc_mapping = [qc_mapping]
-
-                if data_mapping and rule_field in (qc_mapping or []):
-                    return data_mapping
-
-        return rule_field
+        return self.mapping.qc_field_columns().get(rule_field, rule_field)
 
     # Describe a failed rule using its configured criterion and observed value.
     def _format_failed_rule(self, rule_id: str, sample_data: pd.Series) -> str:
@@ -2457,19 +2342,12 @@ class QCDashboard:
     # Keep explanatory text available through both current and legacy mappings.
     def _get_column_description(self, column: str) -> str:
         fallback = ""
-        for section in self.mapping.get("Sections", {}).values():
-            if not isinstance(section, dict):
+        for mapped in self.mapping.data_fields():
+            if mapped.data_column != column:
                 continue
-            for field_name, definition in section.items():
-                if not isinstance(definition, dict):
-                    continue
-                if definition.get("data", {}).get("mapping") != column:
-                    continue
-                description = definition.get("report", {}).get("description")
-                description = description or definition.get("QC", {}).get("description")
-                if description:
-                    return str(description)
-                fallback = fallback or field_name
+            if mapped.description:
+                return mapped.description
+            fallback = fallback or mapped.name
         return fallback
 
     # Render the warnings tab showing processing warnings and issues.

@@ -2,6 +2,7 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 from uQCme.core.config import UIStylingConfig
+from uQCme.core.mapping import MappingConfig
 from uQCme.core.species import SpeciesResolver, normalize_species
 
 MISSING_SPECIES_LABEL = "Missing species"
@@ -23,8 +24,12 @@ class SpeciesSupportStyling:
     ):
         self.config = config
         supported_species = tuple(supported_species)
+        aliases = {} if species_aliases is None else species_aliases
         self.resolver = SpeciesResolver.from_mapping(
-            {"SpeciesAliases": species_aliases or {}}, rule_species=supported_species
+            MappingConfig(
+                species_aliases={name: tuple(alias) for name, alias in aliases.items()}
+            ),
+            rule_species=supported_species,
         )
         self._supported_species = {
             normalize_species(self.resolver.resolve(value))

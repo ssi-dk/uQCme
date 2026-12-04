@@ -26,6 +26,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - API data loading no longer retries without TLS certificate verification
   when verification fails; it reports the failure instead. Trust a private CA
   with the `REQUESTS_CA_BUNDLE` environment variable.
+- `mapping.yaml` is validated when loaded. Unknown keys and wrong value types
+  are rejected, as are more than one `report.id` or `report.species` field, a
+  QC name mapped from two data columns, and empty `data.mapping` or
+  `QC.mapping` names. Keys that never had an effect (`qc_rules_file`,
+  `qc_judgement_file`, `FilteringSections`, `report.priority_coloring`,
+  `report.outcome`, `report.action`, field-level `QC.software` and
+  `QC.assembly_type`, boolean entries such as `unmapped: true`) still load and
+  are logged as removable.
 
 ### Fixed
 
@@ -37,6 +45,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The mapping file is read into a typed `MappingConfig` shared by the QC
+  engine, loader and dashboard, replacing the hand-written walks over the raw
+  YAML dictionary. QC results for the bundled example are unchanged.
 - Config paths (`mapping`, `qc_rules`, `qc_tests`, outputs, `warnings`,
   `log.file`) are parsed as `pathlib.Path`.
 - Raw YAML data sections (`RawDataInput`) are validated into typed

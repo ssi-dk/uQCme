@@ -137,7 +137,7 @@ def test_new_schema_qc_engine_maps_species_rules_to_species(processor_factory):
     # The engine resolves all configured species-rule fields to species.
     processor = processor_factory("new_schema")
     processor.load_input_files()
-    field_mapping = processor._build_field_mapping()
+    field_mapping = processor.mapping.qc_field_columns()
 
     assert field_mapping["speciesName"] == "species"
     assert field_mapping["genusName"] == "species"

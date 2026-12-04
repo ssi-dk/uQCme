@@ -6,7 +6,6 @@ from pathlib import Path
 from typing import Any
 
 import pandas as pd
-import yaml
 from pandera.errors import SchemaError
 
 from .config import (
@@ -20,15 +19,15 @@ from .exceptions import ConfigError, DataLoadError, ProcessingError, ValidationE
 from .loader import (
     DEFAULTS_DIR,
     collect_duplicate_row_warnings,
-    get_unique_columns_from_mapping,
     load_config_from_file,
     load_data_from_source,
     load_default_config,
     validate_run_data_frame,
 )
 from .logging import setup_logging
+from .mapping import EMPTY_MAPPING, MappingConfig, load_mapping
 from .schemas import QCRulesSchema, QCTestsSchema
-from .species import SpeciesResolver, normalize_species, species_data_field
+from .species import SpeciesResolver, normalize_species
 
 logger = logging.getLogger(__name__)
 
@@ -63,9 +62,8 @@ class QCProcessor:
         self.run_data: pd.DataFrame = pd.DataFrame()
         self.qc_rules: pd.DataFrame = pd.DataFrame()
         self.qc_tests: pd.DataFrame = pd.DataFrame()
-        self.mapping: dict[str, Any] = {}
+        self.mapping: MappingConfig = EMPTY_MAPPING
         self.species_resolver = SpeciesResolver.from_mapping(self.mapping)
-        self.qc_overrides: dict[str, Any] = {}
         self.results: pd.DataFrame = pd.DataFrame()
         self.warnings: set = set()  # Collect unique warnings
         self.skipped_rules: set = set()  # Collect unique skipped rules
@@ -144,61 +142,12 @@ class QCProcessor:
 
         # Load mapping configuration
         mapping_path = self.qc_config.input.mapping
-        with open(mapping_path, encoding="utf-8") as f:
-            self.mapping = yaml.safe_load(f)
+        self.mapping = load_mapping(mapping_path)
         self.species_resolver = SpeciesResolver.from_mapping(
             self.mapping, rule_species=self.qc_rules["species"]
         )
         self.logger.info("✓ Mapping configuration loaded from %s", mapping_path)
-
-        # Extract and normalize QC overrides
-        self._load_qc_overrides()
-
-    # Build field mapping from config, treating strings as lists.
-    def _build_field_mapping(self) -> dict[str, str]:
-        field_mapping = {}
-
-        # Process each section in the mapping configuration
-        if "Sections" in self.mapping:
-            for section_name, section_data in self.mapping["Sections"].items():
-                for field_name, field_config in section_data.items():
-                    if isinstance(field_config, dict) and "QC" in field_config:
-                        qc_config = field_config["QC"]
-                        data_config = field_config.get("data", {})
-                        data_mapping = data_config.get("mapping")
-
-                        if "mapping" in qc_config and data_mapping:
-                            qc_mappings = qc_config["mapping"]
-                            # Treat string as single-item list
-                            if isinstance(qc_mappings, str):
-                                qc_mappings = [qc_mappings]
-
-                            # Map each QC field to the data field
-                            for qc_field in qc_mappings:
-                                field_mapping[qc_field] = data_mapping
-
-        return field_mapping
-
-    # Load and normalize QC override settings.
-    def _load_qc_overrides(self):
-        self.qc_overrides = {}
-
-        if "QC_overrides" in self.mapping:
-            overrides = self.mapping["QC_overrides"]
-
-            # Process each override, converting strings to lists
-            for key, value in overrides.items():
-                if isinstance(value, str):
-                    # Convert single string to list
-                    self.qc_overrides[key] = [value]
-                elif isinstance(value, list):
-                    # Keep list as is
-                    self.qc_overrides[key] = value
-                else:
-                    # Keep other types as is (like booleans, numbers)
-                    self.qc_overrides[key] = value
-
-        self.logger.info(f"✓ QC overrides loaded: {self.qc_overrides}")
+        self.logger.info("✓ QC overrides loaded: %s", self.mapping.qc_overrides)
 
     # Validate run data and collect duplicate warnings.
     def prepare_run_data(
@@ -207,7 +156,7 @@ class QCProcessor:
         if validate_schema:
             validate_run_data_frame(data, self.mapping)
 
-        unique_columns = set(get_unique_columns_from_mapping(self.mapping))
+        unique_columns = set(self.mapping.unique_columns())
         warning_columns = [
             column
             for column in ["sample_name"]
@@ -274,7 +223,7 @@ class QCProcessor:
         rule_id = rule["rule_id"]
 
         # Build dynamic field mapping from configuration
-        field_mapping = self._build_field_mapping()
+        field_mapping = self.mapping.qc_field_columns()
 
         # Get the actual column name from mapping
         actual_field = field_mapping.get(field_name, field_name)
@@ -300,7 +249,7 @@ class QCProcessor:
 
         if actual_field:
             value = sample_data[actual_field]
-            if actual_field == species_data_field(self.mapping):
+            if actual_field == self.mapping.species_column:
                 value = self.species_resolver.resolve(value)
             operator = rule["operator"]
             threshold = rule["value"]
@@ -319,14 +268,13 @@ class QCProcessor:
         attributes = {}
 
         # Get species from sample data (strip whitespace)
-        species_val = sample.get(species_data_field(self.mapping))
+        species_val = sample.get(self.mapping.species_column)
         attributes["species"] = self.species_resolver.resolve(species_val) or ""
 
         # Get assembly_type with override default
-        default_assembly = self.qc_overrides.get("assembly_type", "short")
-        if isinstance(default_assembly, list) and default_assembly:
-            default_assembly = default_assembly[0]
-        attributes["assembly_type"] = sample.get("assembly_type", default_assembly)
+        attributes["assembly_type"] = sample.get(
+            "assembly_type", self.mapping.qc_overrides.assembly_type
+        )
 
         return attributes
 
@@ -349,8 +297,8 @@ class QCProcessor:
 
         # Software filtering using overrides
         rule_software = rule["software"]
-        if "software" in self.qc_overrides:
-            allowed_software = self.qc_overrides["software"]
+        allowed_software = self.mapping.qc_overrides.software
+        if allowed_software is not None:
             # If software is specified in rule, it must be in allowed list
             # (case-insensitive comparison)
             if rule_software and pd.notna(rule_software):
@@ -368,7 +316,7 @@ class QCProcessor:
             self.mapping, rule_species=self.qc_rules["species"]
         )
         self.skipped_rules.clear()
-        field_mapping = self._build_field_mapping()
+        field_mapping = self.mapping.qc_field_columns()
         results_list = []
 
         for idx, sample in self.run_data.iterrows():

@@ -184,6 +184,42 @@ The tool is driven by a `config.yaml` file. This file defines:
 *   `QC_rules.tsv`: Defines the specific thresholds and checks for each species. (default values originally from https://www.pathogensurveillance.net/resources/quality/ and https://happykhan.github.io/qualibact/)
 *   `QC_tests.tsv`: Defines how rule failures translate into overall QC outcomes.
 
+**Mapping file**
+
+`mapping.yaml` is validated when it is loaded; unknown keys and wrong value
+types are errors. Each field under `Sections.<section>` accepts:
+
+```yaml
+Sections:
+  Basic:
+    Sample:                    # display name
+      data:
+        mapping: sample_name   # column in the run data
+        unique: true           # values must not repeat
+      QC:
+        mapping: ["Sample"]    # name or names used in QC_rules.tsv
+        description: "..."
+      report:
+        id: true               # sample identifier (at most one field)
+        species: true          # provided species (at most one field)
+        filter: true           # offer a sidebar filter
+        hidden: true           # hide by default (also allowed on the field)
+        unique: true
+        quality_metric: true   # force inclusion in (false: exclusion from) plots
+        label: "Sample ID"
+        description: "..."
+```
+
+The top level also accepts `SpeciesAliases` (see `docs/species-mapping.md`)
+and `QC_overrides` with `software` (a name or list) and `assembly_type`. A QC
+name may only be mapped from one data column.
+
+Some older keys never had an effect: top-level `qc_rules_file`,
+`qc_judgement_file` and `FilteringSections`, `report.priority_coloring`,
+`report.outcome`, `report.action`, field-level `QC.software` and
+`QC.assembly_type`, and boolean section entries such as `unmapped: true`.
+They still load, with a warning naming them, and can be removed.
+
 **Data source**
 
 `qc.input.data` and `app.input.data` each set exactly one of `file` or

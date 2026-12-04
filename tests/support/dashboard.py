@@ -5,6 +5,7 @@ import yaml
 
 from uQCme import app
 from uQCme.core.config import UQCMeConfig
+from uQCme.core.mapping import parse_mapping
 
 
 # Lightweight stub of the streamlit API used in QCDashboard.
@@ -320,7 +321,7 @@ def _bare_dashboard(table_height: int = 3600, ui_styling=None):
             "ui_styling": ui_styling,
         }
     )
-    dashboard.mapping = {}
+    dashboard.mapping = parse_mapping({})
     dashboard.report_mode = False
     dashboard.data = pd.DataFrame()
     dashboard.qc_rules = pd.DataFrame()
@@ -344,20 +345,22 @@ def _dashboard_with_presets():
         },
     }
 
-    dashboard.mapping = {
-        "Sections": {
-            "Basic": {
-                "Sample Name": {
-                    "data": {"mapping": "sample_name"},
+    dashboard.mapping = parse_mapping(
+        {
+            "Sections": {
+                "Basic": {
+                    "Sample Name": {
+                        "data": {"mapping": "sample_name"},
+                    },
                 },
-            },
-            "QC": {
-                "QC Outcome": {
-                    "data": {"mapping": "qc_outcome"},
+                "QC": {
+                    "QC Outcome": {
+                        "data": {"mapping": "qc_outcome"},
+                    },
                 },
-            },
+            }
         }
-    }
+    )
 
     dashboard.data = pd.DataFrame(
         [

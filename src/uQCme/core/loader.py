@@ -13,6 +13,7 @@ from pandera.errors import SchemaError
 
 from .config import APIDataSource, DataSource, TSVDataSource, UQCMeConfig
 from .exceptions import ConfigError, DataLoadError, ValidationError
+from .mapping import EMPTY_MAPPING, MappingConfig
 from .schemas import RunDataSchema
 
 logger = logging.getLogger(__name__)
@@ -92,95 +93,6 @@ def _resolve_project_scope_request(
     return resolved_url, headers
 
 
-# Extract column mappings from mapping config.
-#
-# Looks for fields where 'QC.mapping' contains a target column name and returns
-# a dict mapping from source column (data.mapping) to target column (QC.mapping).
-#
-# The mapping structure is:
-# - data.mapping: source column name in input data
-# - QC.mapping: target column name(s) in processed data
-#
-# Args:
-#     mapping_config: The mapping configuration dictionary.
-#
-# Returns:
-#     Dict mapping source column names to target column names.
-def _get_column_mappings(mapping_config: dict[str, Any] | None) -> dict[str, str]:
-    column_mappings = {}
-
-    if not mapping_config or "Sections" not in mapping_config:
-        return column_mappings
-
-    for section_data in mapping_config["Sections"].values():
-        for field_config in section_data.values():
-            if not isinstance(field_config, dict):
-                continue
-
-            qc_config = field_config.get("QC", {})
-            qc_mapping = qc_config.get("mapping")
-            data_config = field_config.get("data", {})
-            data_mapping = data_config.get("mapping")
-
-            if not data_mapping:
-                continue
-
-            # Handle both string and list QC mappings
-            if isinstance(qc_mapping, str):
-                qc_targets = [qc_mapping]
-            elif isinstance(qc_mapping, list):
-                qc_targets = qc_mapping
-            else:
-                continue
-
-            # Map the data column to each QC target that's a standard field
-            standard_fields = ["sample_name", "species"]
-            for target in qc_targets:
-                if target in standard_fields:
-                    column_mappings[data_mapping] = target
-                    break  # Only map to first matching standard field
-
-    return column_mappings
-
-
-# Extract the source column name that should be renamed to 'sample_name'.
-#
-# Looks for a field where 'QC.mapping' is 'sample_name' and returns the
-# 'data.mapping' value (the original column name in the input data that
-# should be renamed to sample_name).
-#
-# The mapping structure is:
-# - data.mapping: source column name in input data
-# - QC.mapping: target column name in processed data
-#
-# Args:
-#     mapping_config: The mapping configuration dictionary.
-#
-# Returns:
-#     The source column name to rename to 'sample_name', or None if not found.
-def _get_sample_name_source(mapping_config: dict[str, Any] | None) -> str | None:
-    if not mapping_config or "Sections" not in mapping_config:
-        return None
-
-    for section_data in mapping_config["Sections"].values():
-        for field_config in section_data.values():
-            if not isinstance(field_config, dict):
-                continue
-
-            # Check if this field's QC mapping targets 'sample_name'
-            qc_config = field_config.get("QC", {})
-            qc_mapping = qc_config.get("mapping")
-
-            if qc_mapping == "sample_name":
-                # Get the source column from data.mapping
-                data_config = field_config.get("data", {})
-                data_mapping = data_config.get("mapping")
-                if data_mapping:
-                    return data_mapping
-
-    return None
-
-
 # Format duplicate value for user-facing warning messages.
 def _format_duplicate_value(value: Any) -> str:
     if pd.isna(value):
@@ -191,35 +103,6 @@ def _format_duplicate_value(value: Any) -> str:
         return "<empty>"
 
     return value_str
-
-
-# Return mapped data columns marked as unique in mapping config.
-def get_unique_columns_from_mapping(
-    mapping_config: dict[str, Any] | None,
-) -> list[str]:
-    unique_columns: list[str] = []
-    seen = set()
-
-    if not mapping_config or "Sections" not in mapping_config:
-        return unique_columns
-
-    for section_data in mapping_config["Sections"].values():
-        for field_config in section_data.values():
-            if not isinstance(field_config, dict):
-                continue
-
-            data_config = field_config.get("data", {})
-            report_config = field_config.get("report", {})
-            is_unique = bool(data_config.get("unique") or report_config.get("unique"))
-            if not is_unique:
-                continue
-
-            data_mapping = data_config.get("mapping")
-            if isinstance(data_mapping, str) and data_mapping not in seen:
-                unique_columns.append(data_mapping)
-                seen.add(data_mapping)
-
-    return unique_columns
 
 
 # Return duplicate values and their 1-based row positions for a column.
@@ -270,12 +153,10 @@ def collect_duplicate_row_warnings(df: pd.DataFrame, columns: list[str]) -> list
 
 
 # Validate mapped columns marked as unique.
-def validate_unique_columns(
-    df: pd.DataFrame, mapping_config: dict[str, Any] | None
-) -> None:
+def validate_unique_columns(df: pd.DataFrame, mapping: MappingConfig) -> None:
     errors: list[str] = []
 
-    for column in get_unique_columns_from_mapping(mapping_config):
+    for column in mapping.unique_columns():
         for duplicate in get_duplicate_rows_for_column(df, column):
             row_numbers = ", ".join(str(row) for row in duplicate["rows"])
             value = _format_duplicate_value(duplicate["value"])
@@ -290,42 +171,34 @@ def validate_unique_columns(
 
 # Validate run data schema and mapping-driven uniqueness rules.
 def validate_run_data_frame(
-    df: pd.DataFrame, mapping_config: dict[str, Any] | None = None
+    df: pd.DataFrame, mapping: MappingConfig = EMPTY_MAPPING
 ) -> None:
     try:
         RunDataSchema.validate(df)
     except SchemaError as e:
         raise ValidationError(f"Data validation failed: {e}")
 
-    validate_unique_columns(df, mapping_config)
+    validate_unique_columns(df, mapping)
 
 
-# Apply configured column mappings and validate loaded data.
+# Rename source columns to the standard columns their mapping names, unless
+# the standard column already exists, then validate the loaded data.
 def prepare_loaded_data_frame(
-    df: pd.DataFrame, mapping_config: dict[str, Any] | None = None
+    df: pd.DataFrame, mapping: MappingConfig = EMPTY_MAPPING
 ) -> pd.DataFrame:
-    if df is not None and mapping_config:
-        column_mappings = _get_column_mappings(mapping_config)
-        rename_map = {}
+    rename_map = {
+        source: target
+        for source, target in mapping.standard_column_renames().items()
+        if source in df.columns and target not in df.columns
+    }
+    if rename_map:
+        df = df.rename(columns=rename_map)
 
-        for source_col, target_col in column_mappings.items():
-            # Only rename if source exists and target doesn't
-            if source_col in df.columns and target_col not in df.columns:
-                rename_map[source_col] = target_col
+    # Legacy APIs name the sample column in camelCase.
+    if "sample_name" not in df.columns and "sampleName" in df.columns:
+        df = df.rename(columns={"sampleName": "sample_name"})
 
-        if rename_map:
-            df = df.rename(columns=rename_map)
-
-    # Fallback for sample_name if not mapped
-    if df is not None and "sample_name" not in df.columns:
-        sample_name_source = _get_sample_name_source(mapping_config)
-        if sample_name_source and sample_name_source in df.columns:
-            df = df.rename(columns={sample_name_source: "sample_name"})
-        elif "sampleName" in df.columns:
-            # Fallback: try camelCase version
-            df = df.rename(columns={"sampleName": "sample_name"})
-
-    validate_run_data_frame(df, mapping_config)
+    validate_run_data_frame(df, mapping)
     return df
 
 
@@ -548,7 +421,7 @@ def load_default_config() -> UQCMeConfig:
 # ValidationError when it does not match the run data schema.
 def load_data_from_source(
     source: DataSource,
-    mapping_config: dict[str, Any] | None = None,
+    mapping: MappingConfig = EMPTY_MAPPING,
 ) -> pd.DataFrame:
     try:
         if isinstance(source, APIDataSource):
@@ -562,7 +435,7 @@ def load_data_from_source(
         else:
             raise ConfigError(f"Unsupported data source: {source!r}")
 
-        return prepare_loaded_data_frame(df, mapping_config)
+        return prepare_loaded_data_frame(df, mapping)
 
     except (OSError, pd.errors.ParserError) as e:
         raise DataLoadError(f"Failed to load data: {e}")

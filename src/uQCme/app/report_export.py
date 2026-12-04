@@ -9,25 +9,23 @@ import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
 
 
+# Options for exporting the dashboard as PDF.
 @dataclass
 class DashboardPdfExportOptions:
-    """Options for exporting the dashboard as PDF."""
-
     output_path: str
-    config_path: Optional[str] = None
+    config_path: str | None = None
     host: str = "127.0.0.1"
-    port: Optional[int] = None
+    port: int | None = None
     startup_timeout_seconds: int = 90
     render_wait_seconds: int = 2
     format: str = "A4"
     landscape: bool = True
 
 
+# Run dashboard in report mode and export page to PDF.
 def export_dashboard_pdf(options: DashboardPdfExportOptions) -> str:
-    """Run dashboard in report mode and export page to PDF."""
     output_path = Path(options.output_path).expanduser().resolve()
     output_path.parent.mkdir(parents=True, exist_ok=True)
 

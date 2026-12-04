@@ -1,13 +1,14 @@
-import pandas as pd
 import types
+
+import pandas as pd
 import yaml
+
 from uQCme import app
 from uQCme.core.config import UQCMeConfig
 
 
+# Lightweight stub of the streamlit API used in QCDashboard.
 class StreamlitStub(types.ModuleType):
-    """Lightweight stub of the streamlit API used in QCDashboard."""
-
     def __init__(self):
         super().__init__("streamlit")
         self.sidebar = types.SimpleNamespace()
@@ -171,9 +172,8 @@ class StreamlitStub(types.ModuleType):
         return types.SimpleNamespace(exists=lambda: True)
 
 
+# Simple context manager used by sidebar.columns stub.
 class _ContextStub:
-    """Simple context manager used by sidebar.columns stub."""
-
     def __enter__(self):
         return self
 
@@ -193,9 +193,8 @@ class _ButtonContextStub(_ContextStub):
         return self.streamlit.clicked_button == label
 
 
+# Context stub that preserves the visual insertion point.
 class _InsertedContextStub(_ContextStub):
-    """Context stub that preserves the visual insertion point."""
-
     def __init__(self, events, prefix: str, insert_index: int):
         self._events = events
         self._prefix = prefix
@@ -216,16 +215,14 @@ class _InsertedContextStub(_ContextStub):
         return [_ContextStub() for _ in range(n)]
 
 
+# Dictionary-like query params stub with Streamlit-compatible API.
 class _QueryParamsStub(dict):
-    """Dictionary-like query params stub with Streamlit-compatible API."""
-
     def to_dict(self):
         return dict(self)
 
 
+# Dictionary with attribute access for Streamlit session state.
 class _SessionStateStub(dict):
-    """Dictionary with attribute access for Streamlit session state."""
-
     def __getattr__(self, name):
         try:
             return self[name]
@@ -236,9 +233,8 @@ class _SessionStateStub(dict):
         self[name] = value
 
 
+# Simple response object emulating requests.Response for tests.
 class DummyResponse:
-    """Simple response object emulating requests.Response for tests."""
-
     def __init__(self, payload, status_code: int = 200):
         self._payload = payload
         self.status_code = status_code
@@ -309,8 +305,8 @@ def _build_dashboard_with_sample_action(
     return app.QCDashboard(str(config_path))
 
 
+# Construct a dashboard instance without loading files.
 def _bare_dashboard(table_height: int = 3600, ui_styling=None):
-    """Construct a dashboard instance without loading files."""
     dashboard = app.QCDashboard.__new__(app.QCDashboard)
     dashboard.config = UQCMeConfig(
         app={

@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-
 import pandas as pd
-import pytest
 import plotly.io as pio
-
+import pytest
 
 from uQCme.app.plot import (
     QCPlotter,
@@ -83,8 +81,8 @@ def test_species_bar_chart_honors_top_n_and_handles_missing_column():
     assert len(empty_figure.data) == 0
 
 
+# API payloads may encode metric values as strings.
 def test_get_available_metrics_accepts_numeric_strings_and_excludes_ids():
-    """API payloads may encode metric values as strings."""
     data = pd.DataFrame(
         {
             "Runid": ["1001", "1002"],

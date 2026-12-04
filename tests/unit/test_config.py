@@ -5,15 +5,13 @@ import unittest
 
 from pydantic import ValidationError
 
-
 from uQCme.core.config import UQCMeConfig
 
 
+# Tests for dashboard API action configuration.
 class TestConfigModels(unittest.TestCase):
-    """Tests for dashboard API action configuration."""
-
+    # Method names in sample API actions are normalized to uppercase.
     def test_sample_api_action_method_is_normalized(self):
-        """Method names in sample API actions are normalized to uppercase."""
         config = UQCMeConfig(
             app={
                 "input": {
@@ -38,8 +36,8 @@ class TestConfigModels(unittest.TestCase):
         action = config.app.dashboard.sample_api_actions[0]
         self.assertEqual(action.method, "POST")
 
+    # Invalid HTTP methods in sample API actions fail validation.
     def test_sample_api_action_rejects_invalid_method(self):
-        """Invalid HTTP methods in sample API actions fail validation."""
         with self.assertRaises(ValidationError):
             UQCMeConfig(
                 app={
@@ -62,8 +60,8 @@ class TestConfigModels(unittest.TestCase):
                 }
             )
 
+    # Report mode config should parse default and custom values.
     def test_report_mode_config_defaults_and_overrides(self):
-        """Report mode config should parse default and custom values."""
         config = UQCMeConfig(
             app={
                 "input": {
@@ -93,8 +91,8 @@ class TestConfigModels(unittest.TestCase):
         self.assertFalse(report_mode.default_visible_sections["Experimental"])
         self.assertEqual(report_mode.default_filters["species"], "Escherichia coli")
 
+    # Dashboard table height should default to a 100-row viewport.
     def test_dashboard_table_height_defaults_and_overrides(self):
-        """Dashboard table height should default to a 100-row viewport."""
         base_input = {
             "data": {"file": "output/qc_results.tsv"},
             "mapping": "config/mapping.yaml",
@@ -113,8 +111,8 @@ class TestConfigModels(unittest.TestCase):
         self.assertEqual(default_config.app.dashboard.table_height, 3600)
         self.assertEqual(custom_config.app.dashboard.table_height, 4200)
 
+    # Missing and null UI styling should use rule-state defaults.
     def test_ui_styling_defaults_for_omitted_and_null_config(self):
-        """Missing and null UI styling should use rule-state defaults."""
         base_input = {
             "data": {"file": "output/qc_results.tsv"},
             "mapping": "config/mapping.yaml",
@@ -132,8 +130,8 @@ class TestConfigModels(unittest.TestCase):
             self.assertEqual(styling.missing_species_color, "#808080")
             self.assertEqual(styling.missing_species_opacity, 0.15)
 
+    # Custom rule-support colors and opacity should be retained.
     def test_ui_styling_parses_species_support_colors(self):
-        """Custom rule-support colors and opacity should be retained."""
         config = UQCMeConfig(
             app={
                 "input": {
@@ -157,8 +155,8 @@ class TestConfigModels(unittest.TestCase):
         self.assertEqual(styling.missing_species_color, "#ABCDEF")
         self.assertEqual(styling.missing_species_opacity, 0.25)
 
+    # Invalid colors and out-of-range opacity should fail.
     def test_ui_styling_rejects_invalid_species_support_styles(self):
-        """Invalid colors and out-of-range opacity should fail."""
         base_input = {
             "data": {"file": "output/qc_results.tsv"},
             "mapping": "config/mapping.yaml",
@@ -180,8 +178,8 @@ class TestConfigModels(unittest.TestCase):
             ):
                 UQCMeConfig(app={"input": base_input, "ui_styling": ui_styling})
 
+    # Data input config should parse bearer token auth fields.
     def test_data_input_supports_api_bearer_token_fields(self):
-        """Data input config should parse bearer token auth fields."""
         config = UQCMeConfig(
             app={
                 "input": {
@@ -203,8 +201,8 @@ class TestConfigModels(unittest.TestCase):
         self.assertEqual(data_input.api_bearer_token_env, "UQCME_API_TOKEN")
         self.assertEqual(data_input.api_headers["X-Project-Id"], "project-123")
 
+    # Sample API actions should parse bearer token auth fields.
     def test_sample_api_action_supports_bearer_token_fields(self):
-        """Sample API actions should parse bearer token auth fields."""
         config = UQCMeConfig(
             app={
                 "input": {

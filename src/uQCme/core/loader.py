@@ -3,7 +3,7 @@
 import copy
 import logging
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any
 from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 
 import pandas as pd
@@ -19,8 +19,8 @@ from .schemas import RunDataSchema
 logger = logging.getLogger(__name__)
 
 
-def _extract_api_error_detail(response: Optional[requests.Response]) -> Optional[str]:
-    """Extract a concise API error detail from response payload/text."""
+# Extract a concise API error detail from response payload/text.
+def _extract_api_error_detail(response: requests.Response | None) -> str | None:
     if response is None:
         return None
 
@@ -46,18 +46,16 @@ def _extract_api_error_detail(response: Optional[requests.Response]) -> Optional
     return None
 
 
+# Resolve request URL and headers for project scope.
+#
+# Backward compatibility:
+# - If X-Project-Id is present in headers, move it to project_id query param.
+# - Keep remaining headers as request headers.
 def _resolve_project_scope_request(
-    api_url: str, custom_headers: Optional[Dict[str, str]] = None
-) -> tuple[str, Dict[str, str]]:
-    """
-    Resolve request URL and headers for project scope.
-
-    Backward compatibility:
-    - If X-Project-Id is present in headers, move it to project_id query param.
-    - Keep remaining headers as request headers.
-    """
-    headers: Dict[str, str] = {}
-    project_id: Optional[str] = None
+    api_url: str, custom_headers: dict[str, str] | None = None
+) -> tuple[str, dict[str, str]]:
+    headers: dict[str, str] = {}
+    project_id: str | None = None
 
     if custom_headers:
         for key, value in custom_headers.items():
@@ -95,23 +93,21 @@ def _resolve_project_scope_request(
     return resolved_url, headers
 
 
-def _get_column_mappings(mapping_config: Optional[Dict[str, Any]]) -> Dict[str, str]:
-    """
-    Extract column mappings from mapping config.
-
-    Looks for fields where 'QC.mapping' contains a target column name and returns
-    a dict mapping from source column (data.mapping) to target column (QC.mapping).
-
-    The mapping structure is:
-    - data.mapping: source column name in input data
-    - QC.mapping: target column name(s) in processed data
-
-    Args:
-        mapping_config: The mapping configuration dictionary.
-
-    Returns:
-        Dict mapping source column names to target column names.
-    """
+# Extract column mappings from mapping config.
+#
+# Looks for fields where 'QC.mapping' contains a target column name and returns
+# a dict mapping from source column (data.mapping) to target column (QC.mapping).
+#
+# The mapping structure is:
+# - data.mapping: source column name in input data
+# - QC.mapping: target column name(s) in processed data
+#
+# Args:
+#     mapping_config: The mapping configuration dictionary.
+#
+# Returns:
+#     Dict mapping source column names to target column names.
+def _get_column_mappings(mapping_config: dict[str, Any] | None) -> dict[str, str]:
     column_mappings = {}
 
     if not mapping_config or "Sections" not in mapping_config:
@@ -148,24 +144,22 @@ def _get_column_mappings(mapping_config: Optional[Dict[str, Any]]) -> Dict[str, 
     return column_mappings
 
 
-def _get_sample_name_source(mapping_config: Optional[Dict[str, Any]]) -> Optional[str]:
-    """
-    Extract the source column name that should be renamed to 'sample_name'.
-
-    Looks for a field where 'QC.mapping' is 'sample_name' and returns the
-    'data.mapping' value (the original column name in the input data that
-    should be renamed to sample_name).
-
-    The mapping structure is:
-    - data.mapping: source column name in input data
-    - QC.mapping: target column name in processed data
-
-    Args:
-        mapping_config: The mapping configuration dictionary.
-
-    Returns:
-        The source column name to rename to 'sample_name', or None if not found.
-    """
+# Extract the source column name that should be renamed to 'sample_name'.
+#
+# Looks for a field where 'QC.mapping' is 'sample_name' and returns the
+# 'data.mapping' value (the original column name in the input data that
+# should be renamed to sample_name).
+#
+# The mapping structure is:
+# - data.mapping: source column name in input data
+# - QC.mapping: target column name in processed data
+#
+# Args:
+#     mapping_config: The mapping configuration dictionary.
+#
+# Returns:
+#     The source column name to rename to 'sample_name', or None if not found.
+def _get_sample_name_source(mapping_config: dict[str, Any] | None) -> str | None:
     if not mapping_config or "Sections" not in mapping_config:
         return None
 
@@ -188,8 +182,8 @@ def _get_sample_name_source(mapping_config: Optional[Dict[str, Any]]) -> Optiona
     return None
 
 
+# Format duplicate value for user-facing warning messages.
 def _format_duplicate_value(value: Any) -> str:
-    """Format duplicate value for user-facing warning messages."""
     if pd.isna(value):
         return "<missing>"
 
@@ -200,11 +194,11 @@ def _format_duplicate_value(value: Any) -> str:
     return value_str
 
 
+# Return mapped data columns marked as unique in mapping config.
 def get_unique_columns_from_mapping(
-    mapping_config: Optional[Dict[str, Any]],
-) -> List[str]:
-    """Return mapped data columns marked as unique in mapping config."""
-    unique_columns: List[str] = []
+    mapping_config: dict[str, Any] | None,
+) -> list[str]:
+    unique_columns: list[str] = []
     seen = set()
 
     if not mapping_config or "Sections" not in mapping_config:
@@ -229,10 +223,10 @@ def get_unique_columns_from_mapping(
     return unique_columns
 
 
+# Return duplicate values and their 1-based row positions for a column.
 def get_duplicate_rows_for_column(
     df: pd.DataFrame, column: str
-) -> List[Dict[str, Any]]:
-    """Return duplicate values and their 1-based row positions for a column."""
+) -> list[dict[str, Any]]:
     if df.empty or column not in df.columns:
         return []
 
@@ -260,9 +254,9 @@ def get_duplicate_rows_for_column(
     return duplicates
 
 
-def collect_duplicate_row_warnings(df: pd.DataFrame, columns: List[str]) -> List[str]:
-    """Build warning messages for duplicate values in selected columns."""
-    warnings: List[str] = []
+# Build warning messages for duplicate values in selected columns.
+def collect_duplicate_row_warnings(df: pd.DataFrame, columns: list[str]) -> list[str]:
+    warnings: list[str] = []
 
     for column in columns:
         for duplicate in get_duplicate_rows_for_column(df, column):
@@ -276,11 +270,11 @@ def collect_duplicate_row_warnings(df: pd.DataFrame, columns: List[str]) -> List
     return warnings
 
 
+# Validate mapped columns marked as unique.
 def validate_unique_columns(
-    df: pd.DataFrame, mapping_config: Optional[Dict[str, Any]]
+    df: pd.DataFrame, mapping_config: dict[str, Any] | None
 ) -> None:
-    """Validate mapped columns marked as unique."""
-    errors: List[str] = []
+    errors: list[str] = []
 
     for column in get_unique_columns_from_mapping(mapping_config):
         for duplicate in get_duplicate_rows_for_column(df, column):
@@ -295,10 +289,10 @@ def validate_unique_columns(
         raise ValidationError("Unique column validation failed: " + " ".join(errors))
 
 
+# Validate run data schema and mapping-driven uniqueness rules.
 def validate_run_data_frame(
-    df: pd.DataFrame, mapping_config: Optional[Dict[str, Any]] = None
+    df: pd.DataFrame, mapping_config: dict[str, Any] | None = None
 ) -> None:
-    """Validate run data schema and mapping-driven uniqueness rules."""
     try:
         RunDataSchema.validate(df)
     except SchemaError as e:
@@ -307,10 +301,10 @@ def validate_run_data_frame(
     validate_unique_columns(df, mapping_config)
 
 
+# Apply configured column mappings and validate loaded data.
 def prepare_loaded_data_frame(
-    df: pd.DataFrame, mapping_config: Optional[Dict[str, Any]] = None
+    df: pd.DataFrame, mapping_config: dict[str, Any] | None = None
 ) -> pd.DataFrame:
-    """Apply configured column mappings and validate loaded data."""
     if df is not None and mapping_config:
         column_mappings = _get_column_mappings(mapping_config)
         rename_map = {}
@@ -336,8 +330,8 @@ def prepare_loaded_data_frame(
     return df
 
 
+# Return a bounded preview of API payload for debug display.
 def _payload_preview(data: Any, limit: int = 20) -> Any:
-    """Return a bounded preview of API payload for debug display."""
     if isinstance(data, list):
         return copy.deepcopy(data[:limit])
 
@@ -359,8 +353,8 @@ def _payload_preview(data: Any, limit: int = 20) -> Any:
     return data
 
 
+# Convert API payload into a DataFrame using existing heuristics.
 def _coerce_api_payload_to_dataframe(data: Any) -> pd.DataFrame:
-    """Convert API payload into a DataFrame using existing heuristics."""
     if isinstance(data, list):
         return pd.DataFrame(data)
     elif isinstance(data, dict):
@@ -380,12 +374,12 @@ def _coerce_api_payload_to_dataframe(data: Any) -> pd.DataFrame:
         raise DataLoadError(f"Unexpected API response format: {type(data)}")
 
 
+# Load raw payload from API endpoint and return debug metadata.
 def _load_api_payload(
     api_url: str,
-    bearer_token: Optional[str] = None,
-    custom_headers: Optional[Dict[str, str]] = None,
-) -> Tuple[Any, Dict[str, Any]]:
-    """Load raw payload from API endpoint and return debug metadata."""
+    bearer_token: str | None = None,
+    custom_headers: dict[str, str] | None = None,
+) -> tuple[Any, dict[str, Any]]:
     resolved_url, resolved_headers = _resolve_project_scope_request(
         api_url, custom_headers
     )
@@ -394,8 +388,8 @@ def _load_api_payload(
     def _send_request(
         *,
         verify: bool,
-        request_headers: Dict[str, str],
-        cookies: Optional[Dict[str, str]] = None,
+        request_headers: dict[str, str],
+        cookies: dict[str, str] | None = None,
     ):
         return requests.get(
             resolved_url,
@@ -411,7 +405,7 @@ def _load_api_payload(
     if bearer_token is not None:
         headers["Authorization"] = f"Bearer {bearer_token}"
 
-    debug_info: Dict[str, Any] = {
+    debug_info: dict[str, Any] = {
         "resolved_url": resolved_url,
         "payload_preview": None,
         "payload_type": None,
@@ -509,24 +503,22 @@ def _load_api_payload(
         raise DataLoadError(f"Invalid JSON response: {e}", debug_info=debug_info)
 
 
-def load_config_from_file(config_path: Union[str, Path]) -> UQCMeConfig:
-    """
-    Load configuration from a YAML file.
-
-    Args:
-        config_path: Path to the YAML configuration file.
-
-    Returns:
-        UQCMeConfig: Loaded configuration model.
-
-    Raises:
-        ConfigError: If file cannot be read or parsed.
-    """
+# Load configuration from a YAML file.
+#
+# Args:
+#     config_path: Path to the YAML configuration file.
+#
+# Returns:
+#     UQCMeConfig: Loaded configuration model.
+#
+# Raises:
+#     ConfigError: If file cannot be read or parsed.
+def load_config_from_file(config_path: str | Path) -> UQCMeConfig:
     try:
-        with open(config_path, "r", encoding="utf-8") as f:
+        with open(config_path, encoding="utf-8") as f:
             config_dict = yaml.safe_load(f)
             return UQCMeConfig(**config_dict)
-    except (IOError, yaml.YAMLError, Exception) as e:
+    except (OSError, yaml.YAMLError, Exception) as e:
         raise ConfigError(f"Failed to load configuration from {config_path}: {e}")
 
 
@@ -558,7 +550,7 @@ def load_default_config() -> UQCMeConfig:
 # ValidationError when it does not match the run data schema.
 def load_data_from_source(
     source: DataSource,
-    mapping_config: Optional[Dict[str, Any]] = None,
+    mapping_config: dict[str, Any] | None = None,
 ) -> pd.DataFrame:
     try:
         if isinstance(source, APIDataSource):
@@ -574,7 +566,7 @@ def load_data_from_source(
 
         return prepare_loaded_data_frame(df, mapping_config)
 
-    except (pd.errors.ParserError, IOError) as e:
+    except (OSError, pd.errors.ParserError) as e:
         raise DataLoadError(f"Failed to load data: {e}")
     except (ConfigError, ValidationError, DataLoadError):
         raise
@@ -582,37 +574,35 @@ def load_data_from_source(
         raise DataLoadError(f"Unexpected error loading data: {e}")
 
 
+# Load data from API endpoint with SSL handling.
+#
+# Args:
+#     api_url: URL of the API endpoint.
+#     bearer_token: Optional bearer token for Authorization header.
+#     custom_headers: Optional additional headers for API requests.
+#
+# Returns:
+#     pd.DataFrame: Loaded data.
+#
+# Raises:
+#     DataLoadError: If API request fails or response is invalid.
 def load_data_from_api(
     api_url: str,
-    bearer_token: Optional[str] = None,
-    custom_headers: Optional[Dict[str, str]] = None,
+    bearer_token: str | None = None,
+    custom_headers: dict[str, str] | None = None,
 ) -> pd.DataFrame:
-    """
-    Load data from API endpoint with SSL handling.
-
-    Args:
-        api_url: URL of the API endpoint.
-        bearer_token: Optional bearer token for Authorization header.
-        custom_headers: Optional additional headers for API requests.
-
-    Returns:
-        pd.DataFrame: Loaded data.
-
-    Raises:
-        DataLoadError: If API request fails or response is invalid.
-    """
     data, _ = _load_api_payload(
         api_url, bearer_token=bearer_token, custom_headers=custom_headers
     )
     return _coerce_api_payload_to_dataframe(data)
 
 
+# Load data from API and return debug metadata for UI inspection.
 def load_data_from_api_with_debug(
     api_url: str,
-    bearer_token: Optional[str] = None,
-    custom_headers: Optional[Dict[str, str]] = None,
-) -> Tuple[pd.DataFrame, Dict[str, Any]]:
-    """Load data from API and return debug metadata for UI inspection."""
+    bearer_token: str | None = None,
+    custom_headers: dict[str, str] | None = None,
+) -> tuple[pd.DataFrame, dict[str, Any]]:
     data, debug_info = _load_api_payload(
         api_url, bearer_token=bearer_token, custom_headers=custom_headers
     )

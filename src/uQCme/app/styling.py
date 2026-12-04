@@ -1,8 +1,8 @@
-from typing import Any, Iterable, Mapping, Optional
+from collections.abc import Iterable, Mapping
+from typing import Any
 
 from uQCme.core.config import UIStylingConfig
 from uQCme.core.species import SpeciesResolver, normalize_species
-
 
 MISSING_SPECIES_LABEL = "Missing species"
 MISSING_SPECIES_TABLE_LABEL = "—"
@@ -19,7 +19,7 @@ class SpeciesSupportStyling:
         self,
         config: UIStylingConfig,
         supported_species: Iterable[str],
-        species_aliases: Optional[Mapping[str, Iterable[str]]] = None,
+        species_aliases: Mapping[str, Iterable[str]] | None = None,
     ):
         self.config = config
         supported_species = tuple(supported_species)

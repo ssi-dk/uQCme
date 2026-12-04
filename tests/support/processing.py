@@ -4,7 +4,6 @@ import yaml
 
 from uQCme.core.engine import QCProcessor
 
-
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 
 

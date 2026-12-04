@@ -7,7 +7,6 @@ import argparse
 import csv
 from pathlib import Path
 
-
 _CATEGORY_SPECIES = {
     "example_pass_ecoli": "E. coli",
     "example_pass_general_fail_species_kp": "K. pneumoniae",

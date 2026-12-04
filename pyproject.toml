@@ -90,3 +90,12 @@ markers = [
     "standalone: standalone packaging tests and bundle checks",
     "dashboard_smoke: dashboard process startup and HTTP smoke tests",
 ]
+
+# Pin the rule set so local and CI runs agree regardless of the ruff
+# version's defaults. Keep the version range in step with the lint workflow.
+[tool.ruff]
+required-version = ">=0.17,<0.18"
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP"]

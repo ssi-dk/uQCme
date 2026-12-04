@@ -9,39 +9,40 @@ Note: This module requires the 'app' or 'all' extras to be installed:
     pip install uqcme[app]
 """
 
+from collections.abc import Iterable
+from dataclasses import dataclass
+from typing import Any
+
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
-from dataclasses import dataclass
-from typing import Dict, Any, Optional, Iterable, List, Tuple
 
 from uQCme.app.styling import SpeciesSupportStyling
 from uQCme.core.config import UQCMeConfig
 
 
+# A mapped quality metric and whether it can be plotted.
 @dataclass(frozen=True)
 class QualityMetricCatalogEntry:
-    """A mapped quality metric and whether it can be plotted."""
-
     label: str
     data_column: str
-    rule_fields: Tuple[str, ...]
+    rule_fields: tuple[str, ...]
     section: str
     value_available: bool
     plottable: bool
     non_plottable_reason: str = ""
 
 
+# Coerce a column to numeric values, returning NaN for non-numeric data.
 def _to_numeric_values(values: pd.Series) -> pd.Series:
-    """Coerce a column to numeric values, returning NaN for non-numeric data."""
     try:
         return pd.to_numeric(values, errors="coerce")
     except (ValueError, TypeError):
         return pd.Series(pd.NA, index=values.index)
 
 
+# Return a plot copy where selected metric columns are numeric.
 def _coerce_metric_columns(data: pd.DataFrame, metrics: Iterable[str]) -> pd.DataFrame:
-    """Return a plot copy where selected metric columns are numeric."""
     plot_data = data.copy()
     for metric in metrics:
         if metric in plot_data.columns:
@@ -49,8 +50,8 @@ def _coerce_metric_columns(data: pd.DataFrame, metrics: Iterable[str]) -> pd.Dat
     return plot_data
 
 
+# Normalize scalar/list config values to a list.
 def _as_list(value) -> list:
-    """Normalize scalar/list config values to a list."""
     if value is None:
         return []
     if isinstance(value, list):
@@ -58,8 +59,8 @@ def _as_list(value) -> list:
     return [value]
 
 
-def _unique_text_values(values: Iterable[Any]) -> Tuple[str, ...]:
-    """Return ordered, non-empty string values."""
+# Return ordered, non-empty string values.
+def _unique_text_values(values: Iterable[Any]) -> tuple[str, ...]:
     seen = set()
     unique_values = []
     for value in values:
@@ -73,10 +74,10 @@ def _unique_text_values(values: Iterable[Any]) -> Tuple[str, ...]:
     return tuple(unique_values)
 
 
+# Return value availability, plottability, and non-plottable reason.
 def _metric_column_status(
     data: pd.DataFrame, data_column: str
 ) -> tuple[bool, bool, str]:
-    """Return value availability, plottability, and non-plottable reason."""
     if data_column not in data.columns:
         return False, False, "missing column"
 
@@ -96,8 +97,8 @@ def _metric_column_status(
     return True, False, "non-numeric/categorical"
 
 
-def _mapping_metric_metadata(mapping_config: Optional[Dict[str, Any]]) -> dict:
-    """Extract mapping metadata used to define quality metrics."""
+# Extract mapping metadata used to define quality metrics.
+def _mapping_metric_metadata(mapping_config: dict[str, Any] | None) -> dict:
     metadata = {
         "by_data": {},
         "by_qc": {},
@@ -160,22 +161,22 @@ def _mapping_metric_metadata(mapping_config: Optional[Dict[str, Any]]) -> dict:
     return metadata
 
 
+# Return a stable catalog key for a data column.
 def _metric_key(data_column: str) -> str:
-    """Return a stable catalog key for a data column."""
     return data_column
 
 
+# Build quality metric catalog from rules and mapping configuration.
 def build_quality_metric_catalog(
     data: pd.DataFrame,
-    mapping_config: Optional[Dict[str, Any]] = None,
-    qc_rules: Optional[pd.DataFrame] = None,
-) -> List[QualityMetricCatalogEntry]:
-    """Build quality metric catalog from rules and mapping configuration."""
+    mapping_config: dict[str, Any] | None = None,
+    qc_rules: pd.DataFrame | None = None,
+) -> list[QualityMetricCatalogEntry]:
     mapping_metadata = _mapping_metric_metadata(mapping_config)
-    catalog_records: Dict[str, Dict[str, Any]] = {}
+    catalog_records: dict[str, dict[str, Any]] = {}
 
     def add_metric(
-        *, label: str, data_column: str, section: str, rule_field: Optional[str] = None
+        *, label: str, data_column: str, section: str, rule_field: str | None = None
     ) -> None:
         if data_column in mapping_metadata["excluded_data"] or (
             rule_field and rule_field in mapping_metadata["excluded_qc"]
@@ -241,18 +242,17 @@ def build_quality_metric_catalog(
     return catalog
 
 
+# Return data columns for metrics that can be plotted.
 def get_plottable_quality_metric_columns(
     catalog: Iterable[QualityMetricCatalogEntry],
 ) -> list:
-    """Return data columns for metrics that can be plotted."""
     return [entry.data_column for entry in catalog if entry.plottable]
 
 
+# Class containing all plotting functionality for QC data visualization.
 class QCPlotter:
-    """Class containing all plotting functionality for QC data visualization."""
-
+    # Initialize plotter with configuration.
     def __init__(self, config: UQCMeConfig):
-        """Initialize plotter with configuration."""
         self.config = config
         self.priority_colors = (
             config.app.priority_colors
@@ -261,10 +261,10 @@ class QCPlotter:
         )
         self.species_styling = SpeciesSupportStyling(config.app.ui_styling, ())
 
+    # Create pie chart for QC outcomes distribution.
     def create_outcome_pie_chart(
         self, data: pd.DataFrame, title: str = "QC Outcome Distribution"
     ) -> go.Figure:
-        """Create pie chart for QC outcomes distribution."""
         outcome_counts = data["qc_outcome"].value_counts()
 
         fig = px.pie(
@@ -279,10 +279,10 @@ class QCPlotter:
 
         return fig
 
+    # Create horizontal bar chart for species distribution.
     def create_species_bar_chart(
         self, data: pd.DataFrame, top_n: int = 10, title: str = "Species Distribution"
     ) -> go.Figure:
-        """Create horizontal bar chart for species distribution."""
         if "species" not in data.columns:
             return go.Figure()
 
@@ -306,13 +306,13 @@ class QCPlotter:
 
         return fig
 
+    # Create bar chart for failed rules analysis.
     def create_failed_rules_chart(
         self,
         data: pd.DataFrame,
         top_n: int = 15,
         title: str = "Most Common Failed Rules",
     ) -> go.Figure:
-        """Create bar chart for failed rules analysis."""
         failed_rules_data = self._analyze_failed_rules(data)
 
         if failed_rules_data.empty:
@@ -349,10 +349,10 @@ class QCPlotter:
 
         return fig
 
+    # Create distribution histogram for a quality metric.
     def create_distribution_plot(
-        self, data: pd.DataFrame, metric: str, title: Optional[str] = None
+        self, data: pd.DataFrame, metric: str, title: str | None = None
     ) -> go.Figure:
-        """Create distribution histogram for a quality metric."""
         plot_data = _coerce_metric_columns(data, [metric])
 
         if title is None:
@@ -376,10 +376,10 @@ class QCPlotter:
 
         return fig
 
+    # Create box plot for a quality metric by QC outcome.
     def create_box_plot(
-        self, data: pd.DataFrame, metric: str, title: Optional[str] = None
+        self, data: pd.DataFrame, metric: str, title: str | None = None
     ) -> go.Figure:
-        """Create box plot for a quality metric by QC outcome."""
         plot_data = _coerce_metric_columns(data, [metric])
 
         if title is None:
@@ -403,14 +403,14 @@ class QCPlotter:
 
         return fig
 
+    # Create scatter plot comparing two quality metrics.
     def create_scatter_plot(
         self,
         data: pd.DataFrame,
         x_metric: str,
         y_metric: str,
-        title: Optional[str] = None,
+        title: str | None = None,
     ) -> go.Figure:
-        """Create scatter plot comparing two quality metrics."""
         plot_data = _coerce_metric_columns(data, [x_metric, y_metric])
 
         if title is None:
@@ -446,13 +446,13 @@ class QCPlotter:
 
         return fig
 
+    # Create correlation heatmap for quality metrics.
     def create_correlation_heatmap(
         self,
         data: pd.DataFrame,
         metrics: list,
         title: str = "Quality Metrics Correlation",
     ) -> go.Figure:
-        """Create correlation heatmap for quality metrics."""
         # Filter to only include available numeric columns
         available_metrics = [col for col in metrics if col in data.columns]
 
@@ -488,10 +488,10 @@ class QCPlotter:
 
         return fig
 
+    # Create a set of overview plots for dashboard display.
     def create_quality_overview_dashboard(
-        self, data: pd.DataFrame, metrics: Optional[list] = None
-    ) -> Dict[str, go.Figure]:
-        """Create a set of overview plots for dashboard display."""
+        self, data: pd.DataFrame, metrics: list | None = None
+    ) -> dict[str, go.Figure]:
         plots = {}
 
         # Outcome distribution
@@ -523,8 +523,8 @@ class QCPlotter:
 
         return plots
 
+    # Analyze failed rules to get counts.
     def _analyze_failed_rules(self, data: pd.DataFrame) -> pd.DataFrame:
-        """Analyze failed rules to get counts."""
         failed_rules_counts = {}
 
         for failed_rules_str in data["failed_rules"]:
@@ -542,8 +542,8 @@ class QCPlotter:
         else:
             return pd.DataFrame(columns=["rule", "count"])
 
+    # Format column name for display.
     def _format_column_name(self, col_name: str) -> str:
-        """Format column name for display."""
         # Handle common patterns and return human-readable names
         # Remove common prefixes
         display_name = col_name
@@ -556,8 +556,8 @@ class QCPlotter:
         display_name = display_name.replace("_", " ").title()
         return display_name
 
-    def _get_outcome_colors(self) -> Dict[str, str]:
-        """Get color mapping for QC outcomes."""
+    # Get color mapping for QC outcomes.
+    def _get_outcome_colors(self) -> dict[str, str]:
         default_colors = {
             "PASS": "#28a745",  # Green
             "WARN": "#ffc107",  # Yellow
@@ -575,10 +575,10 @@ class QCPlotter:
         return default_colors
 
 
+# Get available numeric metrics, excluding mapping-defined non-metrics.
 def get_available_metrics(
-    data: pd.DataFrame, mapping_config: Optional[Dict[str, Any]] = None
+    data: pd.DataFrame, mapping_config: dict[str, Any] | None = None
 ) -> list:
-    """Get available numeric metrics, excluding mapping-defined non-metrics."""
     excluded_columns = _mapping_metric_metadata(mapping_config)["excluded_data"]
     available_metrics = []
     for col in data.columns:
@@ -592,10 +592,10 @@ def get_available_metrics(
     return available_metrics
 
 
+# Validate that a metric can be used for plotting.
 def validate_metric_for_plotting(
-    data: pd.DataFrame, metric: str, mapping_config: Optional[Dict[str, Any]] = None
+    data: pd.DataFrame, metric: str, mapping_config: dict[str, Any] | None = None
 ) -> bool:
-    """Validate that a metric can be used for plotting."""
     excluded_columns = _mapping_metric_metadata(mapping_config)["excluded_data"]
     if metric not in data.columns or metric in excluded_columns:
         return False

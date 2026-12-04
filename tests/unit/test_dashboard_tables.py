@@ -7,8 +7,8 @@ from tests.support.dashboard import _bare_dashboard, _dashboard_with_presets
 dashboard_main = importlib.import_module("uQCme.app.main")
 
 
+# The main sample table should cap height at the configured maximum.
 def test_styled_dataframe_uses_configured_table_height(streamlit_stub):
-    """The main sample table should cap height at the configured maximum."""
     streamlit_stub.reset()
     dashboard = _bare_dashboard(table_height=4200)
     data = pd.DataFrame(
@@ -26,8 +26,8 @@ def test_styled_dataframe_uses_configured_table_height(streamlit_stub):
     assert kwargs["height"] == 4200
 
 
+# The sample table should not leave empty space for small datasets.
 def test_styled_dataframe_shrinks_when_rows_are_below_configured_height(streamlit_stub):
-    """The sample table should not leave empty space for small datasets."""
     streamlit_stub.reset()
     dashboard = _bare_dashboard(table_height=4200)
     data = pd.DataFrame(
@@ -48,8 +48,8 @@ def test_styled_dataframe_shrinks_when_rows_are_below_configured_height(streamli
     assert kwargs["height"] == 114
 
 
+# Species support cues should coexist with QC action text styling.
 def test_styled_dataframe_composes_species_and_qc_action_colors(streamlit_stub):
-    """Species support cues should coexist with QC action text styling."""
     streamlit_stub.reset()
     dashboard = _bare_dashboard(
         ui_styling={
@@ -91,8 +91,8 @@ def test_styled_dataframe_composes_species_and_qc_action_colors(streamlit_stub):
     assert "text-shadow: 0 0 3px #00AA00" in rendered_html
 
 
+# Configured short species names should not receive unsupported styling.
 def test_styled_dataframe_treats_configured_species_alias_as_supported(streamlit_stub):
-    """Configured short species names should not receive unsupported styling."""
     streamlit_stub.reset()
     dashboard = _bare_dashboard(
         ui_styling={
@@ -124,8 +124,8 @@ def test_styled_dataframe_treats_configured_species_alias_as_supported(streamlit
     assert styled_data.ctx[(2, species_column)]
 
 
+# General rules should not mark arbitrary species as supported.
 def test_supported_species_come_from_explicit_species_rules():
-    """General rules should not mark arbitrary species as supported."""
     dashboard = _bare_dashboard()
     dashboard.qc_rules = pd.DataFrame(
         {
@@ -146,8 +146,8 @@ def test_supported_species_come_from_explicit_species_rules():
     }
 
 
+# Static report tables should use the same species support cues.
 def test_report_table_applies_species_support_styling(streamlit_stub):
-    """Static report tables should use the same species support cues."""
     streamlit_stub.reset()
     dashboard = _bare_dashboard(
         ui_styling={
@@ -175,8 +175,8 @@ def test_report_table_applies_species_support_styling(streamlit_stub):
     assert ">—<" in report_html
 
 
+# Explicit Other mappings should keep descriptions and section ordering.
 def test_explicit_other_section_mappings_are_preserved_with_unmapped_columns():
-    """Explicit Other mappings should keep descriptions and section ordering."""
     dashboard = _bare_dashboard()
     dashboard.mapping = {
         "Sections": {
@@ -248,8 +248,8 @@ def test_ordered_columns_deduplicate_reused_mapping_columns():
     assert ordered_columns == ["species"]
 
 
+# Report mode should keep its table-only data view.
 def test_data_tab_omits_section_visibility_in_report_mode(streamlit_stub):
-    """Report mode should keep its table-only data view."""
     streamlit_stub.reset()
     dashboard = _bare_dashboard()
     dashboard.report_mode = True
@@ -303,8 +303,8 @@ def test_column_view_rejects_empty_custom_selection(streamlit_stub):
     assert list(rendered_data.columns) == ["sample_name"]
 
 
+# Non-plottable quality metrics should be listed with reasons.
 def test_quality_metrics_tab_lists_non_plottable_catalog_entries(streamlit_stub):
-    """Non-plottable quality metrics should be listed with reasons."""
     streamlit_stub.reset()
     dashboard = _bare_dashboard()
     dashboard.mapping = {

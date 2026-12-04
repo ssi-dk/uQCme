@@ -9,8 +9,8 @@ import time
 from pathlib import Path
 
 
+# Build CLI parser.
 def build_parser():
-    """Build CLI parser."""
     parser = argparse.ArgumentParser(
         description="Smoke-test a uQCme dashboard command over HTTP."
     )
@@ -60,8 +60,8 @@ def build_parser():
     return parser
 
 
+# Import requests with a dashboard-extra oriented error.
 def require_requests():
-    """Import requests with a dashboard-extra oriented error."""
     try:
         import requests
     except ImportError as exc:
@@ -72,17 +72,17 @@ def require_requests():
     return requests
 
 
+# Return the HTTP URL used for probing.
 def probe_url(args):
-    """Return the HTTP URL used for probing."""
     probe_host = args.probe_host.strip()
     if not probe_host:
         probe_host = "127.0.0.1" if args.host == "0.0.0.0" else args.host
     path = args.path if args.path.startswith("/") else "/" + args.path
-    return "http://{0}:{1}{2}".format(probe_host, args.port, path)
+    return f"http://{probe_host}:{args.port}{path}"
 
 
+# Return the dashboard command argv.
 def dashboard_command(args):
-    """Return the dashboard command argv."""
     command = shlex.split(args.dashboard_command)
     if not command:
         raise SystemExit("--dashboard-command must not be empty")
@@ -91,15 +91,15 @@ def dashboard_command(args):
     command.extend(
         [
             "--server.headless=true",
-            "--server.address={0}".format(args.host),
-            "--server.port={0}".format(args.port),
+            f"--server.address={args.host}",
+            f"--server.port={args.port}",
         ]
     )
     return command
 
 
+# Terminate a dashboard process without leaving it running.
 def terminate_process(process):
-    """Terminate a dashboard process without leaving it running."""
     if process.poll() is not None:
         return
     process.terminate()
@@ -110,14 +110,14 @@ def terminate_process(process):
         process.wait(timeout=10)
 
 
+# Run the smoke test and return a process-style exit code.
 def run_smoke(args):
-    """Run the smoke test and return a process-style exit code."""
     requests = require_requests()
     command = dashboard_command(args)
     url = probe_url(args)
     config_path = Path(args.config)
     if args.config and not config_path.exists():
-        print("Config file does not exist: {0}".format(config_path), file=sys.stderr)
+        print(f"Config file does not exist: {config_path}", file=sys.stderr)
         return 2
 
     process = subprocess.Popen(
@@ -143,13 +143,13 @@ def run_smoke(args):
             try:
                 response = requests.get(url, timeout=args.request_timeout_seconds)
                 if response.status_code < 500:
-                    print("Dashboard smoke probe succeeded: {0}".format(url))
+                    print(f"Dashboard smoke probe succeeded: {url}")
                     return 0
             except requests.RequestException:
                 pass
             time.sleep(1)
         print(
-            "Timed out waiting for dashboard HTTP probe: {0}".format(url),
+            f"Timed out waiting for dashboard HTTP probe: {url}",
             file=sys.stderr,
         )
         return 1
@@ -157,8 +157,8 @@ def run_smoke(args):
         terminate_process(process)
 
 
+# CLI entry point.
 def main(argv=None):
-    """CLI entry point."""
     args = build_parser().parse_args(argv)
     return run_smoke(args)
 

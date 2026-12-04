@@ -5,19 +5,16 @@ Logging configuration for uQCme.
 import logging
 import sys
 from pathlib import Path
-from typing import Optional
 
 
-def setup_logging(log_file: Optional[str] = None) -> logging.Logger:
-    """
-    Set up logging configuration.
-
-    Args:
-        log_file: Path to the log file. If None, console only.
-
-    Returns:
-        logging.Logger: Configured logger instance.
-    """
+# Set up logging configuration.
+#
+# Args:
+#     log_file: Path to the log file. If None, console only.
+#
+# Returns:
+#     logging.Logger: Configured logger instance.
+def setup_logging(log_file: str | None = None) -> logging.Logger:
     # Use a specific logger for the application
     logger = logging.getLogger("uQCme")
     logger.setLevel(logging.INFO)
@@ -52,7 +49,7 @@ def setup_logging(log_file: Optional[str] = None) -> logging.Logger:
             file_handler.setFormatter(file_formatter)
             logger.addHandler(file_handler)
 
-        except (OSError, IOError) as e:
+        except OSError as e:
             # Fallback to console warning if file logging fails
             print(f"Warning: Could not setup file logging to {log_file}: {e}")
 

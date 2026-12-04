@@ -8,7 +8,6 @@ from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 
 import pandas as pd
 import requests
-import urllib3
 import yaml
 from pandera.errors import SchemaError
 
@@ -385,9 +384,11 @@ def _load_api_payload(
     )
     logger.info(f"Loading data from API: {resolved_url}")
 
+    # TLS certificates are always verified. A private CA is trusted through
+    # the REQUESTS_CA_BUNDLE environment variable, never by turning
+    # verification off, since requests carry the bearer token.
     def _send_request(
         *,
-        verify: bool,
         request_headers: dict[str, str],
         cookies: dict[str, str] | None = None,
     ):
@@ -395,7 +396,7 @@ def _load_api_payload(
             resolved_url,
             headers=request_headers,
             timeout=30,
-            verify=verify,
+            verify=True,
             cookies=cookies,
         )
 
@@ -415,17 +416,7 @@ def _load_api_payload(
     }
 
     try:
-        verify_ssl = True
-        try:
-            response = _send_request(verify=verify_ssl, request_headers=headers)
-        except requests.exceptions.SSLError:
-            warning_msg = (
-                "SSL verification failed, retrying without SSL verification..."
-            )
-            logger.warning(warning_msg)
-            urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
-            verify_ssl = False
-            response = _send_request(verify=verify_ssl, request_headers=headers)
+        response = _send_request(request_headers=headers)
 
         debug_info["status_code"] = response.status_code
 
@@ -438,7 +429,6 @@ def _load_api_payload(
                     if key.lower() != "authorization"
                 }
                 response = _send_request(
-                    verify=verify_ssl,
                     request_headers=retry_headers,
                     cookies={"viewer_session": bearer_token},
                 )
@@ -449,6 +439,14 @@ def _load_api_payload(
         debug_info["payload_type"] = type(data).__name__
         debug_info["payload_preview"] = _payload_preview(data)
         return data, debug_info
+    except requests.exceptions.SSLError as e:
+        raise DataLoadError(
+            f"TLS certificate verification failed for url: {resolved_url}. If "
+            "the API uses a private certificate authority, point the "
+            f"REQUESTS_CA_BUNDLE environment variable at its CA bundle: {e}",
+            error_type="tls",
+            debug_info=debug_info,
+        ) from e
     except requests.exceptions.Timeout as e:
         raise DataLoadError(
             f"API request timed out after 30 seconds: {e}",

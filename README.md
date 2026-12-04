@@ -225,6 +225,12 @@ app:
       # api_bearer_token: "plain-text-token"  # avoid in shared files
 ```
 
+**TLS certificates for `api_call`**
+
+API requests always verify the server's TLS certificate. If the API uses a
+private certificate authority, set the `REQUESTS_CA_BUNDLE` environment
+variable to a PEM file containing its CA certificate.
+
 **Config-driven sample API action buttons**
 
 You can configure one or more action buttons in the dashboard that send values

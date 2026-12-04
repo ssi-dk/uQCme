@@ -532,3 +532,24 @@ def test_load_data_from_api_http_error_surfaces_detail(monkeypatch):
     assert "HTTP 404" in message
     assert expected_url in message
     assert detail in message
+
+
+# A certificate failure is reported, never retried without verification,
+# because the request carries the bearer token.
+def test_load_data_from_api_never_disables_tls_verification(monkeypatch):
+    calls = []
+
+    def fake_get(url, headers, timeout, verify, cookies=None):
+        calls.append(verify)
+        raise requests.exceptions.SSLError("certificate verify failed")
+
+    monkeypatch.setattr(loader.requests, "get", fake_get)
+
+    with pytest.raises(loader.DataLoadError) as exc_info:
+        loader.load_data_from_api(
+            "https://example.test/api/run-data", bearer_token="token"
+        )
+
+    assert calls == [True]
+    assert exc_info.value.error_type == "tls"
+    assert "REQUESTS_CA_BUNDLE" in str(exc_info.value)

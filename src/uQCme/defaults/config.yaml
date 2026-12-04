@@ -3,12 +3,9 @@ version: "0.9.4"
 
 qc:
   input:
-    data:
-      file: ""
-      api_call: ""
-      api_bearer_token: ""
-      api_bearer_token_env: ""
-      api_headers: {}
+    # No run data by default: pass --file or --api-call, or set exactly one
+    # of `file` or `api_call` here.
+    data: {}
     mapping: "mapping.yaml"
     qc_rules: "QC_rules.tsv"
     qc_tests: "QC_tests.tsv"
@@ -23,10 +20,6 @@ app:
   input:
     data:
       file: "qc_results.tsv"
-      api_call: ""
-      api_bearer_token: ""
-      api_bearer_token_env: ""
-      api_headers: {}
     mapping: "mapping.yaml"
     qc_rules: "QC_rules.tsv"
     qc_tests: "QC_tests.tsv"

@@ -6,7 +6,7 @@ import pytest
 
 from tests.support.dashboard import _bare_dashboard
 from uQCme import __version__
-from uQCme.core.config import DataInput
+from uQCme.core.config import RawDataInput
 from uQCme.core.identity import configuration_identity, identity_label, runtime_identity
 
 
@@ -18,12 +18,12 @@ def test_identity_projection_is_stable_private_and_changes_with_settings(tmp_pat
         path = tmp_path / key
         path.write_text("synthetic reference")
         setattr(config.app.input, key, str(path))
-    config.app.input.data = DataInput(
+    config.app.input.data = RawDataInput(
         api_call="https://private.invalid?key=SECRET", api_bearer_token="SECRET"
     )
     first = configuration_identity(config)
     assert first["references_complete"]
-    config.app.input.data = DataInput(
+    config.app.input.data = RawDataInput(
         api_call="https://other.invalid", api_bearer_token="CHANGED"
     )
     assert configuration_identity(config) == first

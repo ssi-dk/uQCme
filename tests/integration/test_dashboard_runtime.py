@@ -14,7 +14,7 @@ from uQCme.core.config import UQCMeConfig
 
 dashboard = QCDashboard.__new__(QCDashboard)
 dashboard.config = UQCMeConfig(app={"input": {
-    "mapping": "unused", "qc_rules": "unused", "qc_tests": "unused"
+    "data": {}, "mapping": "unused", "qc_rules": "unused", "qc_tests": "unused"
 }})
 dashboard.report_mode = False
 dashboard.mapping = {"Sections": {

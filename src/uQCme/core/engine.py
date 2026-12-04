@@ -8,13 +8,21 @@ from pathlib import Path
 from typing import Dict, List, Any, Optional
 from pandera.errors import SchemaError
 from .loader import (
+    DEFAULTS_DIR,
     collect_duplicate_row_warnings,
     get_unique_columns_from_mapping,
-    load_data_from_config,
     load_config_from_file,
+    load_data_from_source,
+    load_default_config,
     validate_run_data_frame,
 )
-from .config import UQCMeConfig, DataInput, QCConfig
+from .config import (
+    QCConfig,
+    RawDataInput,
+    UQCMeConfig,
+    override_data_input,
+    to_data_source,
+)
 from .exceptions import ConfigError, DataLoadError, ProcessingError, ValidationError
 from .logging import setup_logging
 from .schemas import QCRulesSchema, QCTestsSchema
@@ -23,13 +31,20 @@ from .species import SpeciesResolver, normalize_species, species_data_field
 logger = logging.getLogger(__name__)
 
 
+# Describe a data override for logs without exposing a literal bearer token.
+def _describe_override(override: RawDataInput) -> str:
+    if override.file is not None:
+        return f"file {override.file}"
+    return f"API {override.api_call}"
+
+
 class QCProcessor:
     """Main class for processing QC rules and generating outcomes."""
 
     def __init__(
         self,
         config_path: Optional[str] = None,
-        data_override: Optional[Dict[str, Any]] = None,
+        data_override: Optional[RawDataInput] = None,
     ):
         """Initialize the QC processor with configuration."""
         self.config = self._load_config(config_path)
@@ -37,26 +52,11 @@ class QCProcessor:
         if not self.config.qc:
             raise ConfigError("Invalid configuration: 'qc' section missing")
 
-        # Apply data override if provided
-        if data_override:
-            # Merge with existing data config so auth-related settings are
-            # preserved unless explicitly overridden.
-            existing_data_config = self.config.qc.input.data
-            if isinstance(existing_data_config, DataInput):
-                merged_override = {
-                    **existing_data_config.model_dump(exclude_none=True),
-                    **data_override,
-                }
-            elif isinstance(existing_data_config, dict):
-                merged_override = {**existing_data_config, **data_override}
-            elif isinstance(existing_data_config, str):
-                merged_override = {"file": existing_data_config, **data_override}
-            else:
-                merged_override = data_override
-
-            # Convert override dict to DataInput model
-            self.config.qc.input.data = DataInput(**merged_override)
-            logger.info(f"Data source overridden: {data_override}")
+        if data_override is not None:
+            self.config.qc.input.data = override_data_input(
+                self.config.qc.input.data, data_override
+            )
+            logger.info("Data source overridden: %s", _describe_override(data_override))
 
         self.logger = setup_logging(str(self.config.log.file))
         self.run_data: pd.DataFrame = pd.DataFrame()
@@ -90,30 +90,11 @@ class QCProcessor:
 
     def _get_default_config(self) -> UQCMeConfig:
         """Get default configuration using bundled files."""
-        # defaults are in ../defaults relative to this file
-        defaults_dir = Path(__file__).parent.parent / "defaults"
-        config_path = defaults_dir / "config.yaml"
-
-        print(f"✓ Using default configuration from {defaults_dir}")
-
+        print(f"✓ Using default configuration from {DEFAULTS_DIR}")
         try:
-            config = load_config_from_file(str(config_path))
+            return load_default_config()
         except Exception as e:
             raise ConfigError(f"Error loading default config: {e}")
-
-        # Update paths to point to the defaults directory if local files
-        # don't exist
-        if config.qc and config.qc.input:
-            inp = config.qc.input
-            # Update mapping, rules, tests to absolute paths in defaults dir
-            if not Path(inp.mapping).exists():
-                inp.mapping = str(defaults_dir / Path(inp.mapping).name)
-            if not Path(inp.qc_rules).exists():
-                inp.qc_rules = str(defaults_dir / Path(inp.qc_rules).name)
-            if not Path(inp.qc_tests).exists():
-                inp.qc_tests = str(defaults_dir / Path(inp.qc_tests).name)
-
-        return config
 
     def load_input_files(self):
         """Load all input files specified in configuration."""
@@ -126,9 +107,9 @@ class QCProcessor:
 
     def load_run_data(self):
         """Load run data from configuration."""
-        data_config = self.qc_config.input.data
+        source = to_data_source(self.qc_config.input.data)
         # Pass mapping config for column name normalization
-        self.run_data = load_data_from_config(data_config, self.mapping)
+        self.run_data = load_data_from_source(source, self.mapping)
         self.run_data = self.prepare_run_data(self.run_data, validate_schema=False)
         self.logger.info("✓ Run data loaded: %d samples", len(self.run_data))
 

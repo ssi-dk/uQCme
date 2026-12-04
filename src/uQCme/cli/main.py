@@ -9,6 +9,7 @@ configurable quality control rules and tests.
 import argparse
 import sys
 import json
+from uQCme.core.config import RawDataInput
 from uQCme.core.identity import identity_label, runtime_identity
 from uQCme.core.loader import load_config_from_file
 from uQCme.core.engine import QCProcessor
@@ -72,21 +73,23 @@ def main():
     print("=" * 50)
 
     try:
-        if args.file and (args.api_bearer_token or args.api_bearer_token_env):
+        if args.file is not None and (
+            args.api_bearer_token is not None or args.api_bearer_token_env is not None
+        ):
             parser.error(
                 "--api-bearer-token and --api-bearer-token-env require --api-call"
             )
 
         # Prepare data override if arguments are provided
         data_override = None
-        if args.file:
-            data_override = {"file": args.file}
-        elif args.api_call:
-            data_override = {"api_call": args.api_call}
-            if args.api_bearer_token:
-                data_override["api_bearer_token"] = args.api_bearer_token
-            if args.api_bearer_token_env:
-                data_override["api_bearer_token_env"] = args.api_bearer_token_env
+        if args.file is not None:
+            data_override = RawDataInput(file=args.file)
+        elif args.api_call is not None:
+            data_override = RawDataInput(
+                api_call=args.api_call,
+                api_bearer_token=args.api_bearer_token,
+                api_bearer_token_env=args.api_bearer_token_env,
+            )
 
         # Initialize processor with optional override
         processor = QCProcessor(args.config, data_override=data_override)

@@ -1,16 +1,18 @@
 """Data loading utilities for uQCme."""
 
 import copy
-import os
+import logging
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple, Union
+from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
+
 import pandas as pd
 import requests
 import urllib3
 import yaml
-from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
-from typing import Union, Dict, Any, Optional, List, Tuple
-import logging
 from pandera.errors import SchemaError
-from .config import UQCMeConfig, DataInput
+
+from .config import APIDataSource, DataSource, TSVDataSource, UQCMeConfig
 from .exceptions import ConfigError, DataLoadError, ValidationError
 from .schemas import RunDataSchema
 
@@ -91,25 +93,6 @@ def _resolve_project_scope_request(
         )
     )
     return resolved_url, headers
-
-
-def _resolve_api_bearer_token(
-    api_bearer_token: Optional[str] = None, api_bearer_token_env: Optional[str] = None
-) -> Optional[str]:
-    """Resolve bearer token from explicit config value or environment."""
-    if api_bearer_token:
-        return api_bearer_token
-
-    if api_bearer_token_env:
-        token = os.environ.get(api_bearer_token_env)
-        if token:
-            return token
-        raise ConfigError(
-            f"Environment variable '{api_bearer_token_env}' is not set, "
-            "but it is required for API bearer token authentication."
-        )
-
-    return None
 
 
 def _get_column_mappings(mapping_config: Optional[Dict[str, Any]]) -> Dict[str, str]:
@@ -425,7 +408,7 @@ def _load_api_payload(
     headers = {"accept": "application/json"}
     if resolved_headers:
         headers.update(resolved_headers)
-    if bearer_token:
+    if bearer_token is not None:
         headers["Authorization"] = f"Bearer {bearer_token}"
 
     debug_info: Dict[str, Any] = {
@@ -452,7 +435,7 @@ def _load_api_payload(
 
         debug_info["status_code"] = response.status_code
 
-        if response.status_code == 401 and bearer_token:
+        if response.status_code == 401 and bearer_token is not None:
             auth_detail = _extract_api_error_detail(response)
             if auth_detail == "NOT_AUTHENTICATED":
                 retry_headers = {
@@ -526,7 +509,7 @@ def _load_api_payload(
         raise DataLoadError(f"Invalid JSON response: {e}", debug_info=debug_info)
 
 
-def load_config_from_file(config_path: str) -> UQCMeConfig:
+def load_config_from_file(config_path: Union[str, Path]) -> UQCMeConfig:
     """
     Load configuration from a YAML file.
 
@@ -547,80 +530,53 @@ def load_config_from_file(config_path: str) -> UQCMeConfig:
         raise ConfigError(f"Failed to load configuration from {config_path}: {e}")
 
 
-def load_data_from_config(
-    data_config: Union[str, Dict[str, Any], DataInput],
+# Directory holding the config, mapping, rules and tests shipped with uQCme.
+DEFAULTS_DIR = Path(__file__).parent.parent / "defaults"
+
+
+# Load the bundled default config. Each reference file (mapping, rules, tests)
+# that does not exist relative to the working directory is taken from the
+# bundled defaults instead.
+def load_default_config() -> UQCMeConfig:
+    config = load_config_from_file(DEFAULTS_DIR / "config.yaml")
+    sections = (
+        None if config.qc is None else config.qc.input,
+        None if config.app is None else config.app.input,
+    )
+    for inp in sections:
+        if inp is None:
+            continue
+        for key in ("mapping", "qc_rules", "qc_tests"):
+            path = getattr(inp, key)
+            if not path.exists():
+                setattr(inp, key, DEFAULTS_DIR / path.name)
+    return config
+
+
+# Load run data from a validated source and apply the mapping's column
+# renames and validation. Raises DataLoadError when the data cannot be read and
+# ValidationError when it does not match the run data schema.
+def load_data_from_source(
+    source: DataSource,
     mapping_config: Optional[Dict[str, Any]] = None,
 ) -> pd.DataFrame:
-    """
-    Load data from a file or API based on configuration.
-
-    Args:
-        data_config: Configuration for data source. Can be a string
-                    (file path), a dictionary, or a DataInput model.
-        mapping_config: Optional mapping configuration that defines
-                       column name mappings (e.g., QC.mapping -> sample_name).
-
-    Returns:
-        pd.DataFrame: Loaded data.
-
-    Raises:
-        ConfigError: If configuration is invalid.
-        DataLoadError: If data cannot be loaded.
-    """
     try:
-        df = None
-        if isinstance(data_config, DataInput):
-            if data_config.api_call:
-                bearer_token = _resolve_api_bearer_token(
-                    api_bearer_token=data_config.api_bearer_token,
-                    api_bearer_token_env=data_config.api_bearer_token_env,
-                )
-                df = load_data_from_api(
-                    data_config.api_call,
-                    bearer_token=bearer_token,
-                    custom_headers=data_config.api_headers,
-                )
-            elif data_config.file:
-                df = pd.read_csv(data_config.file, sep="\t")
-            else:
-                # If both are None, check if it was initialized empty
-                # For now, raise error if neither is set
-                error_msg = "Either 'file' or 'api_call' must be specified"
-                raise ConfigError(error_msg)
-
-        elif isinstance(data_config, dict):
-            # New structure with file/api_call options
-            if data_config.get("api_call"):
-                # Load data from API
-                api_url = data_config["api_call"]
-                bearer_token = _resolve_api_bearer_token(
-                    api_bearer_token=data_config.get("api_bearer_token"),
-                    api_bearer_token_env=data_config.get("api_bearer_token_env"),
-                )
-                df = load_data_from_api(
-                    api_url,
-                    bearer_token=bearer_token,
-                    custom_headers=data_config.get("api_headers"),
-                )
-            elif data_config.get("file"):
-                # Load data from file
-                df = pd.read_csv(data_config["file"], sep="\t")
-            else:
-                error_msg = (
-                    "Either 'file' or 'api_call' must be specified for data input"
-                )
-                raise ConfigError(error_msg)
+        if isinstance(source, APIDataSource):
+            df = load_data_from_api(
+                source.url,
+                bearer_token=source.bearer_token,
+                custom_headers=source.headers,
+            )
+        elif isinstance(source, TSVDataSource):
+            df = pd.read_csv(source.path, sep="\t")
         else:
-            # Legacy structure - direct file path
-            df = pd.read_csv(data_config, sep="\t")
+            raise ConfigError(f"Unsupported data source: {source!r}")
 
-        df = prepare_loaded_data_frame(df, mapping_config)
-
-        return df
+        return prepare_loaded_data_frame(df, mapping_config)
 
     except (pd.errors.ParserError, IOError) as e:
         raise DataLoadError(f"Failed to load data: {e}")
-    except (ConfigError, ValidationError):
+    except (ConfigError, ValidationError, DataLoadError):
         raise
     except Exception as e:
         raise DataLoadError(f"Unexpected error loading data: {e}")

@@ -184,6 +184,23 @@ The tool is driven by a `config.yaml` file. This file defines:
 *   `QC_rules.tsv`: Defines the specific thresholds and checks for each species. (default values originally from https://www.pathogensurveillance.net/resources/quality/ and https://happykhan.github.io/qualibact/)
 *   `QC_tests.tsv`: Defines how rule failures translate into overall QC outcomes.
 
+**Data source**
+
+`qc.input.data` and `app.input.data` each set exactly one of `file` or
+`api_call`. A key that is present counts as set, even when its value is `""`,
+so omit unused keys instead of leaving them empty. Unknown keys are rejected.
+
+```yaml
+qc:
+  input:
+    data:
+      file: "run_data.tsv"
+```
+
+The API-only keys `api_query_params`, `api_bearer_token`,
+`api_bearer_token_env` and `api_headers` are only accepted alongside
+`api_call`.
+
 **Bearer token for `api_call`**
 
 The default `config.yaml` runs locally from synthetic files. Run the CLI first
@@ -191,7 +208,7 @@ to generate its dashboard input. API input is opt-in; `config.api.test.yaml`
 provides a separate integration example.
 
 When `qc.input.data.api_call` or `app.input.data.api_call` requires bearer auth,
-configure one of:
+configure at most one of `api_bearer_token_env` or `api_bearer_token`:
 - `api_bearer_token_env` (recommended): environment variable name containing the token
 - `api_bearer_token`: raw token in config file
 - `api_query_params`: URL query params to forward (for example `project_id`)
@@ -229,7 +246,7 @@ app:
 
 When users select samples in the Data Preview table and click the configured
 button, uQCme sends the selected `value_field` values to `api_call`.
-For authenticated button actions, configure one of:
+For authenticated button actions, configure at most one of the two token keys:
 - `api_bearer_token_env` (recommended): environment variable name containing the token
 - `api_bearer_token`: raw token in config file
 - `headers`: optional additional request headers

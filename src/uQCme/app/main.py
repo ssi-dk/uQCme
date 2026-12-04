@@ -13,6 +13,7 @@ Note: This module requires the 'app' or 'all' extras to be installed:
 import os
 import re
 import sys
+from dataclasses import replace
 from html import escape
 import streamlit as st
 from streamlit.web import cli as stcli
@@ -20,7 +21,7 @@ import pandas as pd
 import requests
 import yaml
 from pathlib import Path
-from typing import Dict, Any, List, Optional, Union
+from typing import Dict, Any, List, Optional
 from urllib.parse import urlencode, urlparse, urlunparse, parse_qs
 from uQCme.app.plot import (
     QCPlotter,
@@ -32,15 +33,23 @@ from uQCme.core.species import SpeciesResolver, normalize_species, species_data_
 from uQCme.core.loader import (
     collect_duplicate_row_warnings,
     get_unique_columns_from_mapping,
-    _resolve_api_bearer_token,
     load_config_from_file,
-    load_data_from_config,
     load_data_from_api_with_debug,
+    load_data_from_source,
+    load_default_config,
     prepare_loaded_data_frame,
 )
 from uQCme.core.identity import identity_label, runtime_identity
 from uQCme.core.engine import QCProcessor
-from uQCme.core.config import UQCMeConfig, DataInput, SampleApiAction
+from uQCme.core.config import (
+    APIDataSource,
+    DataSource,
+    RawDataInput,
+    SampleApiAction,
+    UQCMeConfig,
+    resolve_bearer_token,
+    to_data_source,
+)
 from uQCme.core.exceptions import ConfigError, DataLoadError, ValidationError
 
 
@@ -92,78 +101,29 @@ class QCDashboard:
             return False
         return bool(self.config.app.dashboard.debug_api)
 
-    def _resolve_data_config_for_runtime(
-        self, data_config: Union[str, DataInput, Dict[str, Any]]
-    ) -> Union[str, DataInput, Dict[str, Any]]:
-        """Resolve runtime data config, including forwarded query params."""
-        resolved_data_config = data_config
-
-        if isinstance(resolved_data_config, DataInput):
-            api_query_params = resolved_data_config.api_query_params
-            if resolved_data_config.api_call and api_query_params:
-                dynamic_url = self._build_api_url_with_query_params(
-                    resolved_data_config.api_call, api_query_params
-                )
-                resolved_data_config = DataInput(
-                    file=resolved_data_config.file,
-                    api_call=dynamic_url,
-                    api_query_params=api_query_params,
-                    api_bearer_token=resolved_data_config.api_bearer_token,
-                    api_bearer_token_env=(resolved_data_config.api_bearer_token_env),
-                    api_headers=resolved_data_config.api_headers,
-                )
-        elif isinstance(resolved_data_config, dict) and resolved_data_config.get(
-            "api_call"
-        ):
-            api_query_params = resolved_data_config.get("api_query_params")
-            if api_query_params:
-                dynamic_url = self._build_api_url_with_query_params(
-                    resolved_data_config["api_call"], api_query_params
-                )
-                resolved_data_config = {**resolved_data_config, "api_call": dynamic_url}
-
-        return resolved_data_config
-
-    def _is_api_data_config(
-        self, data_config: Union[str, DataInput, Dict[str, Any]]
-    ) -> bool:
-        """Return True when the runtime data source is API-based."""
-        if isinstance(data_config, DataInput):
-            return bool(data_config.api_call)
-        if isinstance(data_config, dict):
-            return bool(data_config.get("api_call"))
-        return False
-
-    def _load_data_with_optional_api_debug(
-        self, data_config: Union[str, DataInput, Dict[str, Any]]
-    ) -> pd.DataFrame:
-        """Load data, capturing raw API results when debug mode is enabled."""
-        if not self._is_api_debug_enabled() or not self._is_api_data_config(
-            data_config
-        ):
-            return load_data_from_config(data_config, self.mapping)
-
-        if isinstance(data_config, DataInput):
-            bearer_token = _resolve_api_bearer_token(
-                api_bearer_token=data_config.api_bearer_token,
-                api_bearer_token_env=data_config.api_bearer_token_env,
+    # Validate the configured data section and forward the configured browser
+    # query parameters to an API source.
+    def _resolve_data_source(self, raw: RawDataInput) -> DataSource:
+        source = to_data_source(raw)
+        if isinstance(source, APIDataSource) and source.forwarded_query_params:
+            source = replace(
+                source,
+                url=self._build_api_url_with_query_params(
+                    source.url, source.forwarded_query_params
+                ),
             )
-            raw_df, debug_info = load_data_from_api_with_debug(
-                data_config.api_call,
-                bearer_token=bearer_token,
-                custom_headers=data_config.api_headers,
-            )
-        else:
-            bearer_token = _resolve_api_bearer_token(
-                api_bearer_token=data_config.get("api_bearer_token"),
-                api_bearer_token_env=data_config.get("api_bearer_token_env"),
-            )
-            raw_df, debug_info = load_data_from_api_with_debug(
-                data_config["api_call"],
-                bearer_token=bearer_token,
-                custom_headers=data_config.get("api_headers"),
-            )
+        return source
 
+    # Load data, capturing raw API results when debug mode is enabled.
+    def _load_data_with_optional_api_debug(self, source: DataSource) -> pd.DataFrame:
+        if not isinstance(source, APIDataSource) or not self._is_api_debug_enabled():
+            return load_data_from_source(source, self.mapping)
+
+        raw_df, debug_info = load_data_from_api_with_debug(
+            source.url,
+            bearer_token=source.bearer_token,
+            custom_headers=source.headers,
+        )
         self.api_debug_info = debug_info
         prepared_df = prepare_loaded_data_frame(raw_df, self.mapping)
         self.api_debug_info["normalized_row_count"] = len(prepared_df)
@@ -318,37 +278,11 @@ class QCDashboard:
 
     def _get_default_config(self) -> UQCMeConfig:
         """Get default configuration using bundled files."""
-        defaults_dir = Path(__file__).parent.parent / "defaults"
-        config_path = defaults_dir / "config.yaml"
-
         try:
-            config = load_config_from_file(str(config_path))
+            return load_default_config()
         except ConfigError as e:
             st.error(f"Error loading default config: {e}")
             st.stop()
-
-        # Update paths to point to the defaults directory if local files don't exist
-        if config.app and config.app.input:
-            inp = config.app.input
-            # Update mapping, rules, tests to absolute paths in defaults dir
-            if not os.path.exists(inp.mapping):
-                inp.mapping = str(defaults_dir / Path(inp.mapping).name)
-            if not os.path.exists(inp.qc_rules):
-                inp.qc_rules = str(defaults_dir / Path(inp.qc_rules).name)
-            if not os.path.exists(inp.qc_tests):
-                inp.qc_tests = str(defaults_dir / Path(inp.qc_tests).name)
-
-        if config.qc and config.qc.input:
-            inp = config.qc.input
-            # Update mapping, rules, tests to absolute paths in defaults dir
-            if not os.path.exists(inp.mapping):
-                inp.mapping = str(defaults_dir / Path(inp.mapping).name)
-            if not os.path.exists(inp.qc_rules):
-                inp.qc_rules = str(defaults_dir / Path(inp.qc_rules).name)
-            if not os.path.exists(inp.qc_tests):
-                inp.qc_tests = str(defaults_dir / Path(inp.qc_tests).name)
-
-        return config
 
     def _get_dashboard_config(self, key: str, default_value):
         """Get dashboard configuration value with fallback to default."""
@@ -356,23 +290,14 @@ class QCDashboard:
             return getattr(self.config.app.dashboard, key, default_value)
         return default_value
 
+    # Build the API URL by adding parameters from the browser URL. Keys of
+    # `api_query_params` are browser parameter names and values are the API
+    # parameter names they are sent as; browser values replace existing ones.
     def _build_api_url_with_query_params(
         self,
         base_url: str,
-        api_query_params: Optional[Union[List[str], Dict[str, str]]],
+        api_query_params: Dict[str, str],
     ) -> str:
-        """
-        Build API URL by appending query parameters from browser URL.
-
-        Args:
-            base_url: The base API URL from config.
-            api_query_params: Configuration for which URL params to pass through.
-                - If a list: pass through those exact parameter names from browser URL
-                - If a dict: map browser URL param names to API param names
-
-        Returns:
-            The complete API URL with query parameters appended.
-        """
         if not api_query_params:
             return base_url
 
@@ -385,16 +310,9 @@ class QCDashboard:
         # Build the params to add to API URL
         api_params = {}
 
-        if isinstance(api_query_params, list):
-            # Simple list: pass through params with same name
-            for param_name in api_query_params:
-                if param_name in browser_params:
-                    api_params[param_name] = browser_params[param_name]
-        elif isinstance(api_query_params, dict):
-            # Dict: map browser param name -> API param name
-            for browser_param, api_param in api_query_params.items():
-                if browser_param in browser_params:
-                    api_params[api_param] = browser_params[browser_param]
+        for browser_param, api_param in api_query_params.items():
+            if browser_param in browser_params:
+                api_params[api_param] = browser_params[browser_param]
 
         if not api_params:
             return base_url
@@ -446,26 +364,14 @@ class QCDashboard:
                 self.mapping, rule_species=self.qc_rules["species"]
             )
 
-            # Load processed QC results - check if API or file
-            data_config = self.config.app.input.data
-
-            # Check if data source is configured (file or api_call)
-            has_configured_source = False
-            if isinstance(data_config, DataInput):
-                if data_config.file or data_config.api_call:
-                    has_configured_source = True
-            elif isinstance(data_config, dict):
-                if data_config.get("file") or data_config.get("api_call"):
-                    has_configured_source = True
-            elif isinstance(data_config, str) and data_config:
-                has_configured_source = True
-
-            data_config = self._resolve_data_config_for_runtime(data_config)
+            # Load processed QC results from the configured file or API
+            raw_data_input = self.config.app.input.data
 
             # Only attempt to load if a source is configured
-            if has_configured_source:
+            if raw_data_input.has_source():
                 try:
-                    self.data = self._load_data_with_optional_api_debug(data_config)
+                    source = self._resolve_data_source(raw_data_input)
+                    self.data = self._load_data_with_optional_api_debug(source)
                     # Validate the loaded data if not empty
                     if not self.data.empty:
                         self.data = self._validate_api_data(self.data)
@@ -517,7 +423,7 @@ class QCDashboard:
 
             # Load warnings if available
             warnings_path = self.config.app.input.warnings
-            if warnings_path and os.path.exists(warnings_path):
+            if warnings_path is not None and warnings_path.exists():
                 self.warnings = pd.read_csv(warnings_path, sep="\t")
             else:
                 self.warnings = None
@@ -1759,11 +1665,12 @@ class QCDashboard:
             "timeout": action.timeout_seconds,
         }
         headers = dict(action.headers or {})
-        bearer_token = _resolve_api_bearer_token(
-            api_bearer_token=action.api_bearer_token,
-            api_bearer_token_env=action.api_bearer_token_env,
+        bearer_token = resolve_bearer_token(
+            action.api_bearer_token,
+            action.api_bearer_token_env,
+            owner=f"Sample action '{action.label}'",
         )
-        if bearer_token:
+        if bearer_token is not None:
             headers["Authorization"] = f"Bearer {bearer_token}"
         if headers:
             request_kwargs["headers"] = headers
@@ -2806,24 +2713,12 @@ class QCDashboard:
 
                 # Get source description
                 source_desc = "Unknown"
-                if (
-                    self.config.app
-                    and self.config.app.input
-                    and self.config.app.input.data
-                ):
-                    data_config = self.config.app.input.data
-                    if isinstance(data_config, DataInput):
-                        if data_config.api_call:
-                            source_desc = f"API: {data_config.api_call}"
-                        elif data_config.file:
-                            source_desc = f"File: {data_config.file}"
-                    elif isinstance(data_config, dict):
-                        if data_config.get("api_call"):
-                            source_desc = f"API: {data_config['api_call']}"
-                        elif data_config.get("file"):
-                            source_desc = f"File: {data_config['file']}"
-                    elif isinstance(data_config, str):
-                        source_desc = f"File: {data_config}"
+                if self.config.app is not None:
+                    raw_data_input = self.config.app.input.data
+                    if raw_data_input.api_call is not None:
+                        source_desc = f"API: {raw_data_input.api_call}"
+                    elif raw_data_input.file is not None:
+                        source_desc = f"File: {raw_data_input.file}"
 
                 if not self.data.empty:
                     source_info_placeholder = st.empty()

@@ -232,7 +232,7 @@ def _coerce_api_payload_to_dataframe(data: Any) -> pd.DataFrame:
     elif isinstance(data, dict):
         # If it's a dict, try to find the list of records
         # This is a heuristic, might need adjustment
-        for key, value in data.items():
+        for value in data.values():
             if (
                 isinstance(value, list)
                 and len(value) > 0

@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 uQCme Plotting Library
 
@@ -242,7 +241,7 @@ class QCPlotter:
         )
 
         fig.update_traces(textposition="inside", textinfo="percent+label")
-        fig.update_layout(showlegend=True, font=dict(size=12))
+        fig.update_layout(showlegend=True, font={"size": 12})
 
         return fig
 
@@ -267,7 +266,7 @@ class QCPlotter:
         fig.update_layout(
             yaxis={"categoryorder": "total ascending"},
             height=max(400, top_n * 30),
-            margin=dict(l=200),
+            margin={"l": 200},
             showlegend=False,
         )
 
@@ -292,7 +291,7 @@ class QCPlotter:
                 x=0.5,
                 y=0.5,
                 showarrow=False,
-                font=dict(size=16),
+                font={"size": 16},
             )
             fig.update_layout(title=title)
             return fig
@@ -311,7 +310,7 @@ class QCPlotter:
         fig.update_layout(
             yaxis={"categoryorder": "total ascending"},
             height=max(500, top_n * 25),
-            margin=dict(l=250),
+            margin={"l": 250},
         )
 
         return fig
@@ -432,7 +431,7 @@ class QCPlotter:
                 x=0.5,
                 y=0.5,
                 showarrow=False,
-                font=dict(size=16),
+                font={"size": 16},
             )
             fig.update_layout(title=title)
             return fig

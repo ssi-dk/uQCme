@@ -298,13 +298,12 @@ class QCProcessor:
         # Software filtering using overrides
         rule_software = rule["software"]
         allowed_software = self.mapping.qc_overrides.software
-        if allowed_software is not None:
-            # If software is specified in rule, it must be in allowed list
-            # (case-insensitive comparison)
-            if rule_software and pd.notna(rule_software):
-                allowed_lower = [s.lower() for s in allowed_software]
-                if str(rule_software).lower() not in allowed_lower:
-                    return False
+        # If software is specified in rule, it must be in allowed list
+        # (case-insensitive comparison)
+        if allowed_software is not None and rule_software and pd.notna(rule_software):
+            allowed_lower = [s.lower() for s in allowed_software]
+            if str(rule_software).lower() not in allowed_lower:
+                return False
 
         return True
 

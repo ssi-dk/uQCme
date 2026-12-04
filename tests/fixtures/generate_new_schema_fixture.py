@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Generate the public synthetic fixture for the new export schema."""
 
 from __future__ import annotations

@@ -93,6 +93,17 @@ def test_cli_profile_installs_core_runtime_dependencies():
     assert "requests>=2.31.0" in dependencies
 
 
+# Bundles install the dependencies pinned in uv.lock, checked by hash.
+@pytest.mark.standalone
+def test_bundle_installs_hash_checked_locked_dependencies():
+    script_text = (APP_ROOT / "scripts/build_python_standalone_bundle.py").read_text(
+        encoding="utf-8"
+    )
+
+    assert '"--frozen"' in script_text
+    assert '"--require-hashes"' in script_text
+
+
 # The GitHub workflow should publish both tarballs for both architectures.
 @pytest.mark.standalone
 def test_github_action_builds_and_uploads_both_standalone_bundles():

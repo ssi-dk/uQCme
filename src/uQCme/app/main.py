@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 uQCme - Microbial Quality Control Web Application
 
@@ -1192,32 +1191,34 @@ class QCDashboard:
         st.caption(f"{caption} · {len(visible_columns)} columns")
 
         custom_columns = []
-        with st.expander("⚙️ Customize columns"):
-            with st.form("data_preview_column_customizer", border=False):
-                for section_name, section_columns in selectable_sections.items():
-                    options = [column_info["column"] for column_info in section_columns]
-                    labels = {
-                        column_info["column"]: column_info["field_name"]
-                        for column_info in section_columns
-                    }
-                    selected = st.multiselect(
-                        section_name.replace("_", " "),
-                        options,
-                        format_func=lambda column, labels=labels: labels[column],
-                        key=f"data_preview_custom_columns_{section_name}",
-                    )
-                    selected_set = set(selected)
-                    custom_columns.extend(
-                        column_info["column"]
-                        for column_info in section_columns
-                        if column_info["column"] in selected_set
-                    )
-
-                submitted = st.form_submit_button(
-                    "Apply custom view",
-                    type="primary",
-                    width="stretch",
+        with (
+            st.expander("⚙️ Customize columns"),
+            st.form("data_preview_column_customizer", border=False),
+        ):
+            for section_name, section_columns in selectable_sections.items():
+                options = [column_info["column"] for column_info in section_columns]
+                labels = {
+                    column_info["column"]: column_info["field_name"]
+                    for column_info in section_columns
+                }
+                selected = st.multiselect(
+                    section_name.replace("_", " "),
+                    options,
+                    format_func=lambda column, labels=labels: labels[column],
+                    key=f"data_preview_custom_columns_{section_name}",
                 )
+                selected_set = set(selected)
+                custom_columns.extend(
+                    column_info["column"]
+                    for column_info in section_columns
+                    if column_info["column"] in selected_set
+                )
+
+            submitted = st.form_submit_button(
+                "Apply custom view",
+                type="primary",
+                width="stretch",
+            )
 
         if submitted:
             if not custom_columns:

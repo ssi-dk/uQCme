@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 uQCme - Microbial Quality Control CLI Tool
 

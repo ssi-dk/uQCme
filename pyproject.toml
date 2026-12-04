@@ -91,11 +91,22 @@ markers = [
     "dashboard_smoke: dashboard process startup and HTTP smoke tests",
 ]
 
-# Pin the rule set so local and CI runs agree regardless of the ruff
-# version's defaults. Keep the version range in step with the lint workflow.
+# Ruff's default rule set changes between minor versions, so pin the range
+# to the one the lint workflow uses and update both together.
 [tool.ruff]
 required-version = ">=0.17,<0.18"
 target-version = "py312"
 
-[tool.ruff.lint]
-select = ["E4", "E7", "E9", "F", "I", "UP"]
+# Existing findings that need more than a mechanical fix. Listed per file so
+# new code is still checked; remove an entry once its file is cleaned up.
+[tool.ruff.lint.per-file-ignores]
+# The package name is public API; renaming it would break every import.
+"src/uQCme/**/__init__.py" = ["N999"]
+# Catch-all handlers (BLE001) and silently ignored errors (S110). Narrowing
+# each one means deciding which errors to handle there.
+"scripts/build_python_standalone_bundle.py" = ["BLE001"]
+"src/uQCme/app/main.py" = ["BLE001", "S110"]
+"src/uQCme/app/report_export.py" = ["BLE001", "S110"]
+"src/uQCme/cli/main.py" = ["BLE001"]
+"src/uQCme/core/engine.py" = ["BLE001"]
+"src/uQCme/core/loader.py" = ["BLE001"]

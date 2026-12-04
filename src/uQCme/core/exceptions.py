@@ -18,8 +18,8 @@ class DataLoadError(UQCMeError):
     def __init__(
         self,
         message: str,
-        error_type: str = None,
-        status_code: int = None,
+        error_type: str | None = None,
+        status_code: int | None = None,
         debug_info=None,
     ):
         super().__init__(message)

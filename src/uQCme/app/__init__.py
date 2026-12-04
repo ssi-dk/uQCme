@@ -4,7 +4,7 @@ Note: This module requires the 'app' or 'all' extras to be installed:
     pip install uqcme[app]
 """
 
-__all__ = ["main", "QCDashboard"]
+__all__ = ["QCDashboard", "main"]
 
 
 # Load dashboard objects lazily so app extras stay optional.

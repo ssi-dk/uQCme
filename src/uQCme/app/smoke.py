@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Start the uQCme dashboard, probe HTTP, and terminate it."""
 
 import argparse

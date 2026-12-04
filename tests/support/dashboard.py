@@ -146,7 +146,6 @@ class StreamlitStub(types.ModuleType):
     def dataframe(self, data, **kwargs):
         self.events.append("dataframe")
         self.dataframe_calls.append((data, kwargs))
-        return None
 
     def data_editor(self, data, **kwargs):
         self.events.append("data_editor")

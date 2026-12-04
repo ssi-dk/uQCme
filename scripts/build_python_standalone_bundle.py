@@ -2,6 +2,7 @@
 """Build relocatable uQCme bundles from python-build-standalone."""
 
 import argparse
+import hashlib
 import json
 import os
 import platform
@@ -314,14 +315,60 @@ def ensure_pip(python_bin, wheelhouse=""):
         )
 
 
-# Install uQCme and profile dependencies into bundle site-packages.
-def install_application(python_bin, site_packages, profile, wheelhouse):
-    site_packages.mkdir(parents=True, exist_ok=True)
+# Return the uv executable: the one running this script under `uv run`, else
+# the one on PATH.
+def uv_executable():
+    uv = os.environ.get("UV") or shutil.which("uv")
+    if uv is None:
+        raise SystemExit("uv is required to export the locked dependencies.")
+    return uv
+
+
+# Export the profile's locked third-party dependencies, with hashes, from
+# uv.lock. --frozen uses the checked-in lock as is and never re-resolves.
+def export_locked_requirements(profile, requirements_path):
     install_extra = PROFILES[profile]["install_extra"]
+    run(
+        [
+            uv_executable(),
+            "export",
+            "--frozen",
+            "--format",
+            "requirements.txt",
+            "--no-dev",
+            "--no-emit-project",
+            "--extra",
+            install_extra,
+            "--project",
+            str(APP_ROOT),
+            "--output-file",
+            str(requirements_path),
+        ],
+        stdout=subprocess.DEVNULL,
+    )
+
+
+# Build the uQCme wheel and add it, with its hash, to the requirements, so
+# that one hash-checked pip install puts everything in place.
+def add_application_wheel(python_bin, requirements_path, wheel_dir, wheelhouse):
+    command = [str(python_bin), "-m", "pip", "wheel", "--no-deps"]
+    if wheelhouse:
+        command.extend(["--no-index", "--find-links", wheelhouse])
+    run(command + ["--wheel-dir", str(wheel_dir), str(APP_ROOT)])
+    (wheel,) = wheel_dir.glob("uqcme-*.whl")
+    digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
+    with requirements_path.open("a", encoding="utf-8") as handle:
+        handle.write(f"{wheel} --hash=sha256:{digest}\n")
+
+
+# Install uQCme and its locked dependencies into bundle site-packages.
+# Hashes are required, so pip installs exactly what uv.lock pins.
+def install_application(python_bin, site_packages, requirements_path, wheelhouse):
+    site_packages.mkdir(parents=True, exist_ok=True)
     command = [str(python_bin), "-m", "pip", "install", "--target", str(site_packages)]
     if wheelhouse:
         command.extend(["--no-index", "--find-links", wheelhouse])
-    command.append(f"{APP_ROOT}[{install_extra}]")
+    command.extend(["--require-hashes", "--requirement", str(requirements_path)])
     run(command)
     write_build_identity(site_packages)
 
@@ -439,7 +486,7 @@ def prepare_python_runtime(args, build_root):
 
 
 # Build one standalone profile.
-def build_profile(profile, python_bin, dist_base, wheelhouse):
+def build_profile(profile, python_bin, build_root, dist_base, wheelhouse):
     dist_root = dist_base / PROFILES[profile]["dist_name"]
     shutil.rmtree(dist_root, ignore_errors=True)
     dist_root.mkdir(parents=True)
@@ -451,8 +498,15 @@ def build_profile(profile, python_bin, dist_base, wheelhouse):
     if not python3_link.exists():
         python3_link.symlink_to(bundle_python.name)
 
+    requirements_path = build_root / f"requirements-{profile}.txt"
+    export_locked_requirements(profile, requirements_path)
     ensure_pip(bundle_python, wheelhouse)
-    install_application(bundle_python, dist_root / "site-packages", profile, wheelhouse)
+    add_application_wheel(
+        bundle_python, requirements_path, build_root / f"wheel-{profile}", wheelhouse
+    )
+    install_application(
+        bundle_python, dist_root / "site-packages", requirements_path, wheelhouse
+    )
     for launcher_name, module_name in PROFILES[profile]["launchers"].items():
         write_launcher(dist_root, launcher_name, module_name)
     write_readme(dist_root, profile)
@@ -474,7 +528,7 @@ def main(argv=None):
 
     python_bin = prepare_python_runtime(args, build_root)
     for profile in selected_profiles(args.profile):
-        build_profile(profile, python_bin, dist_base, args.wheelhouse)
+        build_profile(profile, python_bin, build_root, dist_base, args.wheelhouse)
     return 0
 
 

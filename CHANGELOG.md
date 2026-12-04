@@ -59,6 +59,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Standalone bundles are built for Linux aarch64 as well as x86-64, and each
   release asset has a `.sha256` file. Runtime downloads follow the build
   host's architecture unless `--architecture` is given.
+- Standalone bundles install the dependency versions pinned in `uv.lock`,
+  checked by hash, instead of the newest versions PyPI offers at build time.
 
 ### Removed
 

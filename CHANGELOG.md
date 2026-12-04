@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking Changes
+
+- `qc.input.data` and `app.input.data` must use the structured form; a scalar
+  file path is rejected. Use `data: {file: "run_data.tsv"}` instead of
+  `data: "run_data.tsv"`. The `data` section is required (`data: {}` names no
+  source).
+- A present key counts as set, even when its value is `""`. Placeholder
+  configs such as `file: ""` next to `api_call`, or `api_bearer_token_env: ""`
+  next to `api_bearer_token`, now fail with an error naming the conflicting
+  keys. Omit unused keys instead.
+- Unknown keys under `data` are rejected. API-only keys (`api_query_params`,
+  `api_bearer_token`, `api_bearer_token_env`, `api_headers`) are rejected
+  alongside `file`.
+- `api_bearer_token` and `api_bearer_token_env` are mutually exclusive, for
+  data input and for `sample_api_actions`. An empty `api_bearer_token` is
+  rejected; omit it to send no token.
+
+### Fixed
+
+- Non-debug API loads keep the `timeout`/`502` error type, so the dashboard
+  shows its upload hint instead of a generic "Unexpected error loading data".
+
+### Changed
+
+- Config paths (`mapping`, `qc_rules`, `qc_tests`, outputs, `warnings`,
+  `log.file`) are parsed as `pathlib.Path`.
+- Raw YAML data sections (`RawDataInput`) are validated into typed
+  `TSVDataSource`/`APIDataSource` objects before loading; the CLI and dashboard
+  share one bundled-defaults loader.
+
 ## [0.9.4] - 2026-10-23
 
 ### Changed

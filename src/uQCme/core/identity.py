@@ -94,15 +94,8 @@ def configuration_identity(config):
         projection["ui_styling"] = app.ui_styling.model_dump()
         projection["priority_colors"] = app.priority_colors
         source = app.input.data
-        values = source.model_dump() if hasattr(source, "model_dump") else source
-        projection["source_kind"] = (
-            "api" if isinstance(values, dict) and values.get("api_call") else "file"
-        )
-        projection["query_keys"] = (
-            sorted(values.get("api_query_params") or [])
-            if isinstance(values, dict)
-            else []
-        )
+        projection["source_kind"] = "api" if source.api_call is not None else "file"
+        projection["query_keys"] = sorted(source.api_query_params or [])
         for key in ("mapping", "qc_rules", "qc_tests"):
             try:
                 references[key] = hashlib.sha256(

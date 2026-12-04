@@ -31,6 +31,7 @@ from uQCme.app.plot import (
 from uQCme.app.styling import SpeciesSupportStyling
 from uQCme.core.config import (
     APIDataSource,
+    AppConfig,
     DataSource,
     RawDataInput,
     SampleApiAction,
@@ -67,6 +68,15 @@ class QCDashboard:
         self.report_mode = self.is_report_mode()
         self.api_debug_info: dict[str, Any] | None = None
         self.api_debug_error: str | None = None
+
+    # The config's app section. load_data stops the dashboard when it is
+    # missing, so code running after it may rely on it.
+    @property
+    def app_config(self) -> AppConfig:
+        app = self.config.app
+        if app is None:
+            raise ConfigError("Configuration error: 'app' section missing.")
+        return app
 
     # Safe deployment diagnostics are independent of the existing raw API debug panel.
     def render_identity(self):
@@ -462,6 +472,7 @@ class QCDashboard:
                 detected_field = mapped.data_column
             if (
                 standard_detected_field is None
+                and mapped.data_column is not None
                 and mapped.data_column.strip().casefold() == "rmlst_match"
             ):
                 standard_detected_field = mapped.data_column
@@ -951,7 +962,7 @@ class QCDashboard:
     # Resolve Sample Details index columns from mapping metadata, with the
     # original four-column layout as a compatibility fallback.
     def get_sample_index_columns(self, data: pd.DataFrame) -> list[dict[str, Any]]:
-        cfg = self.config.app.dashboard.sample_details
+        cfg = self.app_config.dashboard.sample_details
         id_field = self.get_id_field()
 
         mapped_fields = {}
@@ -1017,7 +1028,7 @@ class QCDashboard:
     def get_column_presets(
         self, sections_columns: dict[str, list]
     ) -> tuple[dict[str, dict[str, Any]], str | None]:
-        preset_config = self.config.app.dashboard.column_presets
+        preset_config = self.app_config.dashboard.column_presets
         raw_presets = preset_config.presets
 
         if not isinstance(raw_presets, dict) or not raw_presets:
@@ -1346,7 +1357,7 @@ class QCDashboard:
         # Construct from current rules so configuration or uploaded rule changes
         # are reflected without maintaining a second support list.
         return SpeciesSupportStyling(
-            self.config.app.ui_styling,
+            self.app_config.ui_styling,
             self.get_supported_species(),
             self.get_species_aliases(),
         )

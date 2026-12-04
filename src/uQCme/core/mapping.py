@@ -155,20 +155,23 @@ class MappingConfig:
     @property
     def species_column(self) -> str:
         for f in self.fields:
-            if f.is_species:
+            if f.is_species and f.data_column is not None:
                 return f.data_column
         return "species"
 
     # Data columns marked unique, without repeats.
     def unique_columns(self) -> list[str]:
-        columns = [f.data_column for f in self.data_fields() if f.unique]
+        columns = [
+            f.data_column for f in self.fields if f.unique and f.data_column is not None
+        ]
         return list(dict.fromkeys(columns))
 
     # Map each QC field name to the data column holding it.
     def qc_field_columns(self) -> dict[str, str]:
         return {
             qc_field: f.data_column
-            for f in self.data_fields()
+            for f in self.fields
+            if f.data_column is not None
             for qc_field in f.qc_fields
         }
 
@@ -176,9 +179,9 @@ class MappingConfig:
     # (see STANDARD_COLUMNS) its QC mapping names. Later fields win.
     def standard_column_renames(self) -> dict[str, str]:
         renames = {}
-        for f in self.data_fields():
+        for f in self.fields:
             target = next((q for q in f.qc_fields if q in STANDARD_COLUMNS), None)
-            if target is not None:
+            if target is not None and f.data_column is not None:
                 renames[f.data_column] = target
         return renames
 

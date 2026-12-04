@@ -17,7 +17,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 
 from uQCme.app.styling import SpeciesSupportStyling
-from uQCme.core.config import UQCMeConfig
+from uQCme.core.config import UIStylingConfig, UQCMeConfig
 from uQCme.core.mapping import EMPTY_MAPPING, MappingConfig
 
 
@@ -225,7 +225,8 @@ class QCPlotter:
             if config.app and config.app.priority_colors
             else {}
         )
-        self.species_styling = SpeciesSupportStyling(config.app.ui_styling, ())
+        ui_styling = UIStylingConfig() if config.app is None else config.app.ui_styling
+        self.species_styling = SpeciesSupportStyling(ui_styling, ())
 
     # Create pie chart for QC outcomes distribution.
     def create_outcome_pie_chart(

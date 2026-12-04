@@ -1,7 +1,7 @@
 """Streamlit app module for uQCme.
 
 Note: This module requires the 'app' or 'all' extras to be installed:
-    pip install uqcme[app]
+    pip install ".[app]"   # from a source checkout
 """
 
 __all__ = ["QCDashboard", "main"]

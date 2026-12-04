@@ -55,45 +55,46 @@ The tool handles specific QC rules for the following species (as defined in the 
 
 ## Installation
 
+### Standalone bundles
+
+Each release on the
+[GitHub Releases page](https://github.com/ssi-dk/uQCme/releases) carries
+relocatable Linux bundles for x86-64 and aarch64. They include their own Python
+runtime and need no Python installation on the target:
+
+```text
+uqcme-cli-standalone-linux-<arch>.tar.gz        # uqcme
+uqcme-dashboard-standalone-linux-<arch>.tar.gz  # uqcme, uqcme-dashboard, uqcme-dashboard-smoke
+```
+
+Every bundle has a `.sha256` file. Check the download against it, then
+extract and run the launchers from the bundle directory:
+
+```bash
+sha256sum -c uqcme-cli-standalone-linux-x86_64.tar.gz.sha256
+tar -xzf uqcme-cli-standalone-linux-x86_64.tar.gz
+./uqcme-cli-standalone/uqcme --help
+```
+
+### From Source
+
 Use pip 26.2.2 or newer. For an existing environment, follow the
 [Python security advisory's verified bootstrap](https://discuss.python.org/t/information-for-python-users-regarding-emudhra-emsign-ca-certificate-security-incident/109576)
 before installing packages. Application dependencies require certifi 2026.10.19
 or newer; pip's bundled certificates require updating pip separately.
 
-### From PyPI
-
-**Core only (shared logic):**
-```bash
-pip install uqcme
-```
-
-**CLI only:**
-```bash
-pip install uqcme[cli]
-```
-
-**Dashboard/App only:**
-```bash
-pip install uqcme[app]
-```
-
-**Full installation (CLI + Web Dashboard):**
-```bash
-pip install uqcme[all]
-```
-
-### From Source
-
 ```bash
 git clone https://github.com/ssi-dk/uQCme.git
 cd uQCme
 
-# Core only
+# Core and CLI only
 pip install .
 
-# Full installation
+# With the web dashboard
 pip install ".[all]"
 ```
+
+For development, use `uv sync` instead; see [Development](#development).
 
 ## Usage
 
@@ -411,12 +412,12 @@ Detailed log of rule evaluation issues:
 ### Standalone Bundles
 
 uQCme can build relocatable `python-build-standalone` bundles for deployment
-targets where installing Python packages directly is undesirable. Build Linux
-release artifacts on Linux so the embedded Python runtime matches the target
-host.
+targets where installing Python packages directly is undesirable. The build
+downloads a Python runtime for the build host's architecture, so build each
+Linux architecture on a Linux host of that architecture.
 
 ```bash
-pixi run build-standalone
+uv run python scripts/build_python_standalone_bundle.py --download-python --profile all
 ```
 
 The build writes both profiles:
@@ -427,11 +428,14 @@ packaging/dist/uqcme-dashboard-standalone.tar.gz
 ```
 
 The CLI bundle exposes `uqcme`. The dashboard bundle exposes `uqcme`,
-`uqcme-dashboard`, and `uqcme-dashboard-smoke`. Release builds publish:
+`uqcme-dashboard`, and `uqcme-dashboard-smoke`. Release builds publish each
+bundle for x86-64 and aarch64, each with a `.sha256` file:
 
 ```text
 uqcme-cli-standalone-linux-x86_64.tar.gz
+uqcme-cli-standalone-linux-aarch64.tar.gz
 uqcme-dashboard-standalone-linux-x86_64.tar.gz
+uqcme-dashboard-standalone-linux-aarch64.tar.gz
 ```
 
 Use the smoke command to validate a dashboard runtime:
@@ -461,18 +465,20 @@ FAIL_CUSTOM	Fail - Custom QC	Custom quality control failed	3		CUSTOM1,CUSTOM2	re
 
 ## Development
 
-This project uses [pixi](https://prefix.dev/) for dependency management and development workflow.
+This project uses [uv](https://docs.astral.sh/uv/) for dependency management.
+`pyproject.toml` declares the dependencies and `uv.lock` pins them.
 
-To set up the development environment:
+To set up the development environment, with the dashboard dependencies and
+the test, lint and build tools:
 
 ```bash
-pixi install
+uv sync
 ```
 
 To run tests:
 
 ```bash
-pixi run pytest
+uv run pytest
 ```
 
 ### Project Structure
@@ -503,8 +509,10 @@ uQCme/
 ### Running Tests
 
 ```bash
-python -m pytest tests/
+uv run pytest
 ```
+
+See `tests/README.md` for the test selections.
 
 ### Contributing
 

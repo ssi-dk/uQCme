@@ -99,7 +99,10 @@ def build_parser():
     parser.add_argument(
         "--architecture",
         default=os.environ.get("PBS_ARCHITECTURE", ""),
-        help="Target python-build-standalone architecture for getpybs.",
+        help=(
+            "Target python-build-standalone architecture for getpybs. "
+            "Defaults to the build host's Linux architecture."
+        ),
     )
     parser.add_argument(
         "--build-version",
@@ -142,6 +145,16 @@ def getpybs_command():
     return [sys.executable, "-m", "getpybs"]
 
 
+# Return the python-build-standalone target matching the build host. getpybs
+# itself defaults to x86_64 whatever the host, so an aarch64 host needs this.
+def host_architecture():
+    if platform.system() != "Linux":
+        raise SystemExit(
+            "Pass --architecture to download a runtime on a non-Linux host."
+        )
+    return f"{platform.machine()}-unknown-linux-gnu"
+
+
 # Download a python-build-standalone archive via getpybs.
 def download_python_archive(args, download_dir):
     download_dir.mkdir(parents=True, exist_ok=True)
@@ -154,17 +167,18 @@ def download_python_archive(args, download_dir):
         args.build_config,
         "--content-type",
         args.content_type,
+        "--architecture",
+        args.architecture or host_architecture(),
         "--dest",
         str(download_dir),
     ]
-    if args.architecture:
-        command.extend(["--architecture", args.architecture])
     try:
         run(command)
     except subprocess.CalledProcessError:
         raise SystemExit(
             "Failed to download python-build-standalone with getpybs. "
-            "Install the Pixi environment or pass --python-archive/--python-bin."
+            "Run the build with `uv run` so getpybs is installed, or pass "
+            "--python-archive/--python-bin."
         )
 
     archives = sorted(

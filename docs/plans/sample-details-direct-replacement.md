@@ -363,8 +363,8 @@ or changing dependencies incidentally:
 ```text
 ruff check .
 ruff format .
-pixi run test
-pixi run test-dashboard-smoke
+uv run python tests/run.py essential
+uv run pytest -m dashboard_smoke tests/unit/test_dashboard_smoke.py
 ```
 
 If Ruff is unavailable in the active environment, report that reproducibility

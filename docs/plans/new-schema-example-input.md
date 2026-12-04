@@ -221,8 +221,8 @@ The change is accepted when:
 Run from the repository root:
 
 ```bash
-pixi run test
-pixi run test-dashboard-smoke
+uv run python tests/run.py essential
+uv run pytest -m dashboard_smoke tests/unit/test_dashboard_smoke.py
 ruff check .
 ruff format .
 git diff --check

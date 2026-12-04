@@ -5,7 +5,7 @@ Contains all plotting and visualization functions for the uQCme application.
 This module provides reusable plotting components for QC data visualization.
 
 Note: This module requires the 'app' or 'all' extras to be installed:
-    pip install uqcme[app]
+    pip install ".[app]"   # from a source checkout
 """
 
 from collections.abc import Iterable

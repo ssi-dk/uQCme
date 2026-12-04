@@ -36,18 +36,18 @@ class TestQCProcessor(unittest.TestCase):
     # Test operator application logic.
     def test_apply_operator(self):
         # Test numeric comparisons
-        self.assertTrue(self.processor._apply_operator(5, ">=", 3))
-        self.assertFalse(self.processor._apply_operator(2, ">=", 3))
-        self.assertTrue(self.processor._apply_operator(10, "<=", 15))
-        self.assertFalse(self.processor._apply_operator(20, "<=", 15))
-        self.assertTrue(self.processor._apply_operator(7, ">", 5))
-        self.assertFalse(self.processor._apply_operator(3, ">", 5))
-        self.assertTrue(self.processor._apply_operator(4, "<", 8))
-        self.assertFalse(self.processor._apply_operator(10, "<", 8))
+        self.assertTrue(self.processor.apply_operator(5, ">=", 3))
+        self.assertFalse(self.processor.apply_operator(2, ">=", 3))
+        self.assertTrue(self.processor.apply_operator(10, "<=", 15))
+        self.assertFalse(self.processor.apply_operator(20, "<=", 15))
+        self.assertTrue(self.processor.apply_operator(7, ">", 5))
+        self.assertFalse(self.processor.apply_operator(3, ">", 5))
+        self.assertTrue(self.processor.apply_operator(4, "<", 8))
+        self.assertFalse(self.processor.apply_operator(10, "<", 8))
 
         # Test string equality
-        self.assertTrue(self.processor._apply_operator("test", "=", "test"))
-        self.assertFalse(self.processor._apply_operator("test", "=", "other"))
+        self.assertTrue(self.processor.apply_operator("test", "=", "test"))
+        self.assertFalse(self.processor.apply_operator("test", "=", "other"))
 
     # Test sample attribute extraction.
     def test_get_sample_attributes(self):
@@ -62,7 +62,7 @@ class TestQCProcessor(unittest.TestCase):
         # Load QC overrides first
         self.processor.load_input_files()
 
-        attributes = self.processor._get_sample_attributes(sample_data)
+        attributes = self.processor.get_sample_attributes(sample_data)
 
         self.assertEqual(attributes["species"], "Escherichia coli")
         self.assertIn("assembly_type", attributes)
@@ -79,7 +79,7 @@ class TestQCProcessor(unittest.TestCase):
 
         sample_attributes = {"species": "Escherichia coli", "assembly_type": "short"}
 
-        self.assertTrue(self.processor._rule_matches_criteria(rule, sample_attributes))
+        self.assertTrue(self.processor.rule_matches_criteria(rule, sample_attributes))
 
         # Test rule that doesn't match species
         rule_specific = pd.Series(
@@ -91,7 +91,7 @@ class TestQCProcessor(unittest.TestCase):
         )
 
         self.assertFalse(
-            self.processor._rule_matches_criteria(rule_specific, sample_attributes)
+            self.processor.rule_matches_criteria(rule_specific, sample_attributes)
         )
 
     # Test QC outcome determination logic.
@@ -124,25 +124,25 @@ class TestQCProcessor(unittest.TestCase):
         )
 
         # Test no failed rules (both empty = PASS when no failures)
-        outcomes = self.processor._determine_qc_outcomes([], [])
+        outcomes = self.processor.determine_qc_outcomes([], [])
         self.assertIn("PASS", outcomes)
 
         # Test warning condition (R1 failed)
-        outcomes = self.processor._determine_qc_outcomes(["R1"], [])
+        outcomes = self.processor.determine_qc_outcomes(["R1"], [])
         self.assertIn("WARN_TEST", outcomes)
         self.assertNotIn("PASS", outcomes)
 
         # Test fail condition (R3 failed)
-        outcomes = self.processor._determine_qc_outcomes(["R3"], [])
+        outcomes = self.processor.determine_qc_outcomes(["R3"], [])
         self.assertIn("FAIL_TEST", outcomes)
 
         # Test multiple failures
-        outcomes = self.processor._determine_qc_outcomes(["R1", "R3"], [])
+        outcomes = self.processor.determine_qc_outcomes(["R1", "R3"], [])
         self.assertIn("WARN_TEST", outcomes)
         self.assertIn("FAIL_TEST", outcomes)
 
         # Test unknown rule failure (should default to FAIL)
-        outcomes = self.processor._determine_qc_outcomes(["R99"], [])
+        outcomes = self.processor.determine_qc_outcomes(["R99"], [])
         self.assertIn("FAIL", outcomes)
 
     # Test that tests with passed_rule_conditions are skipped when rules are not evaluated.
@@ -176,7 +176,7 @@ class TestQCProcessor(unittest.TestCase):
 
         # Test: When R10 and R11 are not evaluated (not in passed_rules or failed_rules),
         # the test should be skipped (not applicable), not treated as failed
-        outcomes = self.processor._determine_qc_outcomes(["R3"], ["R1", "R2"])
+        outcomes = self.processor.determine_qc_outcomes(["R3"], ["R1", "R2"])
         # TEST_WITH_PASSED_CONDITIONS should NOT appear in outcomes (skipped, not applicable)
         self.assertNotIn("TEST_WITH_PASSED_CONDITIONS", outcomes)
         # FAIL_TEST should appear because R3 is in failed_rules
@@ -208,7 +208,7 @@ class TestQCProcessor(unittest.TestCase):
 
         # Test: When R10 and R11 are evaluated and passed (in passed_rules),
         # the test should pass
-        outcomes = self.processor._determine_qc_outcomes([], ["R10", "R11", "R1"])
+        outcomes = self.processor.determine_qc_outcomes([], ["R10", "R11", "R1"])
         # TEST_WITH_PASSED_CONDITIONS should appear (all rules passed)
         self.assertIn("TEST_WITH_PASSED_CONDITIONS", outcomes)
         # PASS should also appear (no failed rules)
@@ -238,7 +238,7 @@ class TestQCProcessor(unittest.TestCase):
 
         # Test: When R10 passed but R11 failed (in failed_rules),
         # the test should NOT pass (failed)
-        outcomes = self.processor._determine_qc_outcomes(["R11"], ["R10", "R1"])
+        outcomes = self.processor.determine_qc_outcomes(["R11"], ["R10", "R1"])
         # TEST_WITH_PASSED_CONDITIONS should NOT appear (R11 failed)
         self.assertNotIn("TEST_WITH_PASSED_CONDITIONS", outcomes)
         # PASS should NOT appear (there are failed rules)
@@ -258,19 +258,19 @@ class TestQCProcessor(unittest.TestCase):
         )
 
         # Test PASS action
-        action = self.processor._determine_qc_action(["PASS"])
+        action = self.processor.determine_qc_action(["PASS"])
         self.assertEqual(action, "none")
 
         # Test WARN action
-        action = self.processor._determine_qc_action(["WARN_TEST"])
+        action = self.processor.determine_qc_action(["WARN_TEST"])
         self.assertEqual(action, "review")
 
         # Test FAIL action (higher priority)
-        action = self.processor._determine_qc_action(["FAIL_TEST"])
+        action = self.processor.determine_qc_action(["FAIL_TEST"])
         self.assertEqual(action, "reject")
 
         # Test mixed actions (should take highest priority)
-        action = self.processor._determine_qc_action(["WARN_TEST", "FAIL_TEST"])
+        action = self.processor.determine_qc_action(["WARN_TEST", "FAIL_TEST"])
         self.assertEqual(action, "reject")
 
     # Test rule evaluation logic.
@@ -295,19 +295,19 @@ class TestQCProcessor(unittest.TestCase):
         pass_rule = pd.Series(
             {"rule_id": "R1", "field": "Test Metric", "operator": ">=", "value": 5}
         )
-        self.assertEqual(self.processor._evaluate_rule(sample, pass_rule), "PASS")
+        self.assertEqual(self.processor.evaluate_rule(sample, pass_rule), "PASS")
 
         # Test FAIL rule
         fail_rule = pd.Series(
             {"rule_id": "R2", "field": "Test Metric", "operator": ">=", "value": 15}
         )
-        self.assertEqual(self.processor._evaluate_rule(sample, fail_rule), "FAIL")
+        self.assertEqual(self.processor.evaluate_rule(sample, fail_rule), "FAIL")
 
         # Test SKIP rule (missing field)
         skip_rule = pd.Series(
             {"rule_id": "R3", "field": "Missing Metric", "operator": ">=", "value": 5}
         )
-        self.assertEqual(self.processor._evaluate_rule(sample, skip_rule), "SKIP")
+        self.assertEqual(self.processor.evaluate_rule(sample, skip_rule), "SKIP")
         self.assertIn("R3", self.processor.skipped_rules)
 
     # Duplicate sample_name values should warn when not marked unique.

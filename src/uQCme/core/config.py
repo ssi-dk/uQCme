@@ -55,7 +55,7 @@ class APIDataSource:
 # A validated data source: exactly one of a file or an API.
 DataSource = TSVDataSource | APIDataSource
 
-_API_ONLY_FIELDS = (
+API_ONLY_FIELDS = (
     "api_query_params",
     "api_bearer_token",
     "api_bearer_token_env",
@@ -100,7 +100,7 @@ def to_data_source(raw: RawDataInput) -> DataSource:
             "of them (an empty string still counts as set)"
         )
     if raw.file is not None:
-        present = [name for name in _API_ONLY_FIELDS if getattr(raw, name) is not None]
+        present = [name for name in API_ONLY_FIELDS if getattr(raw, name) is not None]
         if present:
             raise ConfigError(
                 "File data input cannot include API-only fields: " + ", ".join(present)
@@ -251,11 +251,11 @@ class UIStylingConfig(BaseModel):
     )
     @classmethod
     def validate_species_color(cls, value):
-        return cls._validate_hex_color(value)
+        return cls.validate_hex_color(value)
 
     # Validate the color format shared by the species support cues.
     @staticmethod
-    def _validate_hex_color(value):
+    def validate_hex_color(value):
         if not isinstance(value, str) or HEX_COLOR_PATTERN.fullmatch(value) is None:
             raise ValueError("species colors must use six-digit hex format (#RRGGBB)")
         return value

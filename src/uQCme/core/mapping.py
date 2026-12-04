@@ -18,26 +18,26 @@ STANDARD_COLUMNS = ("sample_name", "species")
 
 # Base for the YAML boundary models: unknown keys are rejected so typos fail
 # loudly. A key set to YAML null counts as absent.
-class _RawModel(BaseModel):
+class RawModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class RawFieldData(_RawModel):
+class RawFieldData(RawModel):
     # Column name in the run data.
     mapping: StrictStr | None = None
     unique: StrictBool | None = None
 
 
-class RawFieldQC(_RawModel):
+class RawFieldQC(RawModel):
     # Name or names QC rules use for this field.
     mapping: StrictStr | list[StrictStr] | None = None
     description: StrictStr | None = None
-    # Legacy keys without effect; see `_LEGACY_KEYS`.
+    # Legacy keys without effect; see `LEGACY_KEYS`.
     software: Any = None
     assembly_type: Any = None
 
 
-class RawFieldReport(_RawModel):
+class RawFieldReport(RawModel):
     id: StrictBool | None = None
     filter: StrictBool | None = None
     species: StrictBool | None = None
@@ -46,20 +46,20 @@ class RawFieldReport(_RawModel):
     quality_metric: StrictBool | None = None
     label: StrictStr | None = None
     description: StrictStr | None = None
-    # Legacy keys without effect; see `_LEGACY_KEYS`.
+    # Legacy keys without effect; see `LEGACY_KEYS`.
     priority_coloring: Any = None
     outcome: Any = None
     action: Any = None
 
 
-class RawField(_RawModel):
+class RawField(RawModel):
     data: RawFieldData | None = None
     QC: RawFieldQC | None = None
     report: RawFieldReport | None = None
     hidden: StrictBool | None = None
 
 
-class RawQCOverrides(_RawModel):
+class RawQCOverrides(RawModel):
     # Software whose QC rules apply; rules naming other software are skipped.
     software: StrictStr | list[StrictStr] | None = None
     # Assembly type for samples without an `assembly_type` column value.
@@ -69,13 +69,13 @@ class RawQCOverrides(_RawModel):
 # A mapping.yaml file as written. Validate it with `to_mapping_config`.
 # Section entries that are booleans (such as `unmapped: true`) are a legacy
 # form without effect.
-class RawMapping(_RawModel):
+class RawMapping(RawModel):
     Sections: dict[StrictStr, dict[StrictStr, RawField | StrictBool] | None] | None = (
         None
     )
     SpeciesAliases: dict[StrictStr, list[StrictStr]] | None = None
     QC_overrides: RawQCOverrides | None = None
-    # Legacy keys without effect; see `_LEGACY_KEYS`.
+    # Legacy keys without effect; see `LEGACY_KEYS`.
     qc_rules_file: Any = None
     qc_judgement_file: Any = None
     FilteringSections: Any = None
@@ -83,7 +83,7 @@ class RawMapping(_RawModel):
 
 # Keys older mapping files carry that have never affected uQCme. They are
 # accepted so those files keep loading, and reported so they can be removed.
-_LEGACY_KEYS = {
+LEGACY_KEYS = {
     RawMapping: ("qc_rules_file", "qc_judgement_file", "FilteringSections"),
     RawFieldQC: ("software", "assembly_type"),
     RawFieldReport: ("priority_coloring", "outcome", "action"),
@@ -186,22 +186,20 @@ class MappingConfig:
 EMPTY_MAPPING = MappingConfig()
 
 
-def _legacy_paths(model: BaseModel, prefix: str) -> list[str]:
+def legacy_paths(model: BaseModel, prefix: str) -> list[str]:
     return [
         f"{prefix}{key}"
-        for key in _LEGACY_KEYS.get(type(model), ())
+        for key in LEGACY_KEYS.get(type(model), ())
         if getattr(model, key) is not None
     ]
 
 
-def _to_field(section: str, name: str, raw: RawField) -> tuple[MappedField, list[str]]:
+def to_field(section: str, name: str, raw: RawField) -> tuple[MappedField, list[str]]:
     where = f"Sections.{section}.{name}"
     data = raw.data or RawFieldData()
     qc = raw.QC or RawFieldQC()
     report = raw.report or RawFieldReport()
-    legacy = _legacy_paths(qc, f"{where}.QC.") + _legacy_paths(
-        report, f"{where}.report."
-    )
+    legacy = legacy_paths(qc, f"{where}.QC.") + legacy_paths(report, f"{where}.report.")
 
     if data.mapping is not None and not data.mapping.strip():
         raise ConfigError(f"{where}: data.mapping must not be empty")
@@ -240,7 +238,7 @@ def _to_field(section: str, name: str, raw: RawField) -> tuple[MappedField, list
 
 # At most one field may carry each report role, and each QC field name must
 # come from a single data column.
-def _check_unambiguous(fields: list[MappedField]) -> None:
+def check_unambiguous(fields: list[MappedField]) -> None:
     for role, flag in (("report.id", "is_id"), ("report.species", "is_species")):
         names = [f"{f.section}.{f.name}" for f in fields if getattr(f, flag)]
         if len(names) > 1:
@@ -262,7 +260,7 @@ def _check_unambiguous(fields: list[MappedField]) -> None:
 
 # Validate a raw mapping file into a MappingConfig.
 def to_mapping_config(raw: RawMapping) -> MappingConfig:
-    legacy = _legacy_paths(raw, "")
+    legacy = legacy_paths(raw, "")
     sections: list[str] = []
     fields: list[MappedField] = []
     for section, entries in (raw.Sections or {}).items():
@@ -271,10 +269,10 @@ def to_mapping_config(raw: RawMapping) -> MappingConfig:
             if isinstance(entry, bool):
                 legacy.append(f"Sections.{section}.{name}")
                 continue
-            mapped, field_legacy = _to_field(section, name, entry)
+            mapped, field_legacy = to_field(section, name, entry)
             fields.append(mapped)
             legacy.extend(field_legacy)
-    _check_unambiguous(fields)
+    check_unambiguous(fields)
 
     overrides = raw.QC_overrides or RawQCOverrides()
     if isinstance(overrides.software, str):

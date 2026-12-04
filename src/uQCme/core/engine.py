@@ -33,7 +33,7 @@ logger = logging.getLogger(__name__)
 
 
 # Describe a data override for logs without exposing a literal bearer token.
-def _describe_override(override: RawDataInput) -> str:
+def describe_override(override: RawDataInput) -> str:
     if override.file is not None:
         return f"file {override.file}"
     return f"API {override.api_call}"
@@ -47,7 +47,7 @@ class QCProcessor:
         config_path: str | None = None,
         data_override: RawDataInput | None = None,
     ):
-        self.config = self._load_config(config_path)
+        self.config = self.load_config(config_path)
 
         if not self.config.qc:
             raise ConfigError("Invalid configuration: 'qc' section missing")
@@ -56,7 +56,7 @@ class QCProcessor:
             self.config.qc.input.data = override_data_input(
                 self.config.qc.input.data, data_override
             )
-            logger.info("Data source overridden: %s", _describe_override(data_override))
+            logger.info("Data source overridden: %s", describe_override(data_override))
 
         self.logger = setup_logging(str(self.config.log.file))
         self.run_data: pd.DataFrame = pd.DataFrame()
@@ -76,7 +76,7 @@ class QCProcessor:
         return self.config.qc
 
     # Load configuration from YAML file or use defaults.
-    def _load_config(self, config_path: str | None) -> UQCMeConfig:
+    def load_config(self, config_path: str | None) -> UQCMeConfig:
         if config_path:
             try:
                 config = load_config_from_file(config_path)
@@ -85,10 +85,10 @@ class QCProcessor:
             except Exception as e:
                 raise ConfigError(f"Error loading config: {e}")
         else:
-            return self._get_default_config()
+            return self.get_default_config()
 
     # Get default configuration using bundled files.
-    def _get_default_config(self) -> UQCMeConfig:
+    def get_default_config(self) -> UQCMeConfig:
         print(f"✓ Using default configuration from {DEFAULTS_DIR}")
         try:
             return load_default_config()
@@ -170,7 +170,7 @@ class QCProcessor:
         return data
 
     # Apply comparison operator between value and threshold.
-    def _apply_operator(
+    def apply_operator(
         self, value: Any, operator: str, threshold: Any, field_name: str = "unknown"
     ) -> bool:
         try:
@@ -217,7 +217,7 @@ class QCProcessor:
     #     'PASS': Rule passed
     #     'FAIL': Rule failed
     #     'SKIP': Rule cannot be evaluated (missing field)
-    def _evaluate_rule(self, sample_data: pd.Series, rule: pd.Series) -> str:
+    def evaluate_rule(self, sample_data: pd.Series, rule: pd.Series) -> str:
         # Get the field value from sample data
         field_name = rule["field"]
         rule_id = rule["rule_id"]
@@ -255,7 +255,7 @@ class QCProcessor:
             threshold = rule["value"]
 
             # Apply the rule
-            if self._apply_operator(value, operator, threshold, actual_field):
+            if self.apply_operator(value, operator, threshold, actual_field):
                 return "PASS"
             else:
                 return "FAIL"
@@ -264,7 +264,7 @@ class QCProcessor:
             return "SKIP"
 
     # Get sample attributes with defaults from QC overrides.
-    def _get_sample_attributes(self, sample: pd.Series) -> dict[str, str]:
+    def get_sample_attributes(self, sample: pd.Series) -> dict[str, str]:
         attributes = {}
 
         # Get species from sample data (strip whitespace)
@@ -279,7 +279,7 @@ class QCProcessor:
         return attributes
 
     # Check if a rule matches the sample criteria.
-    def _rule_matches_criteria(
+    def rule_matches_criteria(
         self, rule: pd.Series, sample_attributes: dict[str, str]
     ) -> bool:
         # Aliases resolve to the configured rule name before species selection.
@@ -326,14 +326,14 @@ class QCProcessor:
             missing_fields = set()
 
             # Get sample attributes with defaults
-            sample_attributes = self._get_sample_attributes(sample)
+            sample_attributes = self.get_sample_attributes(sample)
 
             # Test each rule against this sample
             for _, rule in self.qc_rules.iterrows():
                 rule_id = rule["rule_id"]
 
                 # Check if rule applies to this sample
-                if not self._rule_matches_criteria(rule, sample_attributes):
+                if not self.rule_matches_criteria(rule, sample_attributes):
                     continue
 
                 actual_field = field_mapping.get(rule["field"], rule["field"])
@@ -342,7 +342,7 @@ class QCProcessor:
                     missing_fields.add(actual_field)
 
                 # Preserve pass/fail semantics and report missing inputs separately.
-                rule_result = self._evaluate_rule(sample, rule)
+                rule_result = self.evaluate_rule(sample, rule)
                 if rule_result == "PASS":
                     passed_rules.append(rule_id)
                 elif rule_result == "FAIL":
@@ -360,12 +360,12 @@ class QCProcessor:
             sample_results["missing_qc_fields"] = ",".join(sorted(missing_fields))
 
             # Determine QC outcomes
-            qc_outcomes = self._determine_qc_outcomes(failed_rules, passed_rules)
+            qc_outcomes = self.determine_qc_outcomes(failed_rules, passed_rules)
             outcome_str = ",".join(qc_outcomes) if qc_outcomes else "PASS"
             sample_results["qc_outcome"] = outcome_str
 
             # Determine QC action based on highest priority outcome
-            qc_action = self._determine_qc_action(qc_outcomes)
+            qc_action = self.determine_qc_action(qc_outcomes)
             sample_results["qc_action"] = qc_action
 
             results_list.append(sample_results)
@@ -384,7 +384,7 @@ class QCProcessor:
     #
     # Special case: If both columns are empty/NaN, the test matches only when
     # there are no failed rules (equivalent to old 'no_failed_rules').
-    def _determine_qc_outcomes(
+    def determine_qc_outcomes(
         self, failed_rules: list[str], passed_rules: list[str]
     ) -> list[str]:
         outcomes = []
@@ -449,7 +449,7 @@ class QCProcessor:
         return outcomes
 
     # Determine the action required based on highest priority outcome.
-    def _determine_qc_action(self, qc_outcomes: list[str]) -> str:
+    def determine_qc_action(self, qc_outcomes: list[str]) -> str:
         if not qc_outcomes:
             # If no outcomes (PASS case), find the PASS action
             pass_test = self.qc_tests[self.qc_tests["outcome_id"] == "PASS"]

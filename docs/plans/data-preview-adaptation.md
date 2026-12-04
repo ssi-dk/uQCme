@@ -55,7 +55,7 @@ Relevant implementation locations are:
 
 - `src/uQCme/app/main.py`
   - `QCDashboard.render_data_tab()`
-  - `_render_section_visibility_control()`
+  - `render_section_visibility_control()`
 - `tests/unit/test_dashboard.py`
   - Data Preview rendering and section visibility regression tests.
 - Existing Data Preview selection and column behavior.

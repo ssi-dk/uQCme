@@ -7,8 +7,8 @@ import yaml
 
 from tests.support.dashboard import (
     DummyResponse,
-    _build_api_config,
-    _build_dashboard_with_sample_action,
+    build_api_config,
+    build_dashboard_with_sample_action,
 )
 from uQCme import app
 from uQCme.core import loader
@@ -21,7 +21,7 @@ def test_load_data_from_api(streamlit_stub, monkeypatch, tmp_path, test_data_pat
     streamlit_stub.reset()
 
     expected_url = "https://example.test/api/run-data"
-    config_path = _build_api_config(tmp_path, test_data_paths, expected_url)
+    config_path = build_api_config(tmp_path, test_data_paths, expected_url)
     dashboard = app.QCDashboard(str(config_path))
 
     api_payload = [
@@ -138,7 +138,7 @@ def test_load_data_from_api_with_bearer_token(
     streamlit_stub.reset()
 
     expected_url = "https://example.test/api/run-data"
-    config_path = _build_api_config(
+    config_path = build_api_config(
         tmp_path,
         test_data_paths,
         expected_url,
@@ -180,7 +180,7 @@ def test_load_data_from_api_with_bearer_token_env(
     monkeypatch.setenv("UQCME_TEST_API_TOKEN", "token-from-env")
 
     expected_url = "https://example.test/api/run-data"
-    config_path = _build_api_config(
+    config_path = build_api_config(
         tmp_path,
         test_data_paths,
         expected_url,
@@ -221,7 +221,7 @@ def test_load_data_from_api_debug_captures_payload(
     streamlit_stub.reset()
 
     expected_url = "https://example.test/api/run-data"
-    config_path = _build_api_config(
+    config_path = build_api_config(
         tmp_path,
         test_data_paths,
         expected_url,
@@ -268,7 +268,7 @@ def test_render_api_debug_panel_shows_payload(
     streamlit_stub.reset()
 
     expected_url = "https://example.test/api/run-data"
-    config_path = _build_api_config(
+    config_path = build_api_config(
         tmp_path,
         test_data_paths,
         expected_url,
@@ -286,7 +286,7 @@ def test_render_api_debug_panel_shows_payload(
     }
     dashboard.data = pd.DataFrame([{"sample_name": "S1", "qc_outcome": "PASS"}])
 
-    dashboard._render_api_debug_panel()
+    dashboard.render_api_debug_panel()
 
     assert streamlit_stub.json_calls == [[{"sample_name": "S1"}]]
     assert len(streamlit_stub.dataframe_calls) == 1
@@ -298,7 +298,7 @@ def test_url_debug_param_enables_api_debug(streamlit_stub, tmp_path, test_data_p
     streamlit_stub.query_params["debug"] = "TRUE"
 
     expected_url = "https://example.test/api/run-data"
-    config_path = _build_api_config(
+    config_path = build_api_config(
         tmp_path,
         test_data_paths,
         expected_url,
@@ -306,7 +306,7 @@ def test_url_debug_param_enables_api_debug(streamlit_stub, tmp_path, test_data_p
     )
     dashboard = app.QCDashboard(str(config_path))
 
-    assert dashboard._is_api_debug_enabled() is True
+    assert dashboard.is_api_debug_enabled() is True
 
 
 # URL debug query param should override config and disable debug.
@@ -315,7 +315,7 @@ def test_url_debug_param_disables_api_debug(streamlit_stub, tmp_path, test_data_
     streamlit_stub.query_params["debug"] = "FALSE"
 
     expected_url = "https://example.test/api/run-data"
-    config_path = _build_api_config(
+    config_path = build_api_config(
         tmp_path,
         test_data_paths,
         expected_url,
@@ -323,7 +323,7 @@ def test_url_debug_param_disables_api_debug(streamlit_stub, tmp_path, test_data_
     )
     dashboard = app.QCDashboard(str(config_path))
 
-    assert dashboard._is_api_debug_enabled() is False
+    assert dashboard.is_api_debug_enabled() is False
 
 
 # Sample action requests should include bearer token from config.
@@ -331,7 +331,7 @@ def test_trigger_sample_api_action_with_bearer_token(
     streamlit_stub, monkeypatch, tmp_path, test_data_paths
 ):
     streamlit_stub.reset()
-    dashboard = _build_dashboard_with_sample_action(
+    dashboard = build_dashboard_with_sample_action(
         tmp_path,
         test_data_paths,
         {
@@ -364,7 +364,7 @@ def test_trigger_sample_api_action_with_bearer_token(
 
     monkeypatch.setattr(dashboard_main.requests, "request", fake_request)
 
-    result = dashboard._trigger_sample_api_action(action, selected_rows, "sample_id")
+    result = dashboard.trigger_sample_api_action(action, selected_rows, "sample_id")
 
     assert result is response
 
@@ -375,7 +375,7 @@ def test_trigger_sample_api_action_with_bearer_token_env(
 ):
     streamlit_stub.reset()
     monkeypatch.setenv("UQCME_ACTION_TOKEN", "env-action-token")
-    dashboard = _build_dashboard_with_sample_action(
+    dashboard = build_dashboard_with_sample_action(
         tmp_path,
         test_data_paths,
         {
@@ -403,7 +403,7 @@ def test_trigger_sample_api_action_with_bearer_token_env(
 
     monkeypatch.setattr(dashboard_main.requests, "request", fake_request)
 
-    result = dashboard._trigger_sample_api_action(action, selected_rows, "sample_id")
+    result = dashboard.trigger_sample_api_action(action, selected_rows, "sample_id")
 
     assert result is response
 
@@ -415,7 +415,7 @@ def test_load_data_from_api_with_custom_headers(
     streamlit_stub.reset()
 
     expected_url = "https://example.test/api/run-data"
-    config_path = _build_api_config(
+    config_path = build_api_config(
         tmp_path,
         test_data_paths,
         expected_url,

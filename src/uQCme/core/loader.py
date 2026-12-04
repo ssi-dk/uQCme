@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 
 
 # Extract a concise API error detail from response payload/text.
-def _extract_api_error_detail(response: requests.Response | None) -> str | None:
+def extract_api_error_detail(response: requests.Response | None) -> str | None:
     if response is None:
         return None
 
@@ -51,7 +51,7 @@ def _extract_api_error_detail(response: requests.Response | None) -> str | None:
 # Backward compatibility:
 # - If X-Project-Id is present in headers, move it to project_id query param.
 # - Keep remaining headers as request headers.
-def _resolve_project_scope_request(
+def resolve_project_scope_request(
     api_url: str, custom_headers: dict[str, str] | None = None
 ) -> tuple[str, dict[str, str]]:
     headers: dict[str, str] = {}
@@ -94,7 +94,7 @@ def _resolve_project_scope_request(
 
 
 # Format duplicate value for user-facing warning messages.
-def _format_duplicate_value(value: Any) -> str:
+def format_duplicate_value(value: Any) -> str:
     if pd.isna(value):
         return "<missing>"
 
@@ -143,7 +143,7 @@ def collect_duplicate_row_warnings(df: pd.DataFrame, columns: list[str]) -> list
     for column in columns:
         for duplicate in get_duplicate_rows_for_column(df, column):
             row_numbers = ", ".join(str(row) for row in duplicate["rows"])
-            value = _format_duplicate_value(duplicate["value"])
+            value = format_duplicate_value(duplicate["value"])
             warnings.append(
                 f"Duplicate value '{value}' found in column '{column}' "
                 f"at rows {row_numbers}."
@@ -159,7 +159,7 @@ def validate_unique_columns(df: pd.DataFrame, mapping: MappingConfig) -> None:
     for column in mapping.unique_columns():
         for duplicate in get_duplicate_rows_for_column(df, column):
             row_numbers = ", ".join(str(row) for row in duplicate["rows"])
-            value = _format_duplicate_value(duplicate["value"])
+            value = format_duplicate_value(duplicate["value"])
             errors.append(
                 f"Column '{column}' is marked unique, but value '{value}' "
                 f"appears in rows {row_numbers}."
@@ -203,7 +203,7 @@ def prepare_loaded_data_frame(
 
 
 # Return a bounded preview of API payload for debug display.
-def _payload_preview(data: Any, limit: int = 20) -> Any:
+def payload_preview(data: Any, limit: int = 20) -> Any:
     if isinstance(data, list):
         return copy.deepcopy(data[:limit])
 
@@ -226,7 +226,7 @@ def _payload_preview(data: Any, limit: int = 20) -> Any:
 
 
 # Convert API payload into a DataFrame using existing heuristics.
-def _coerce_api_payload_to_dataframe(data: Any) -> pd.DataFrame:
+def coerce_api_payload_to_dataframe(data: Any) -> pd.DataFrame:
     if isinstance(data, list):
         return pd.DataFrame(data)
     elif isinstance(data, dict):
@@ -247,12 +247,12 @@ def _coerce_api_payload_to_dataframe(data: Any) -> pd.DataFrame:
 
 
 # Load raw payload from API endpoint and return debug metadata.
-def _load_api_payload(
+def load_api_payload(
     api_url: str,
     bearer_token: str | None = None,
     custom_headers: dict[str, str] | None = None,
 ) -> tuple[Any, dict[str, Any]]:
-    resolved_url, resolved_headers = _resolve_project_scope_request(
+    resolved_url, resolved_headers = resolve_project_scope_request(
         api_url, custom_headers
     )
     logger.info(f"Loading data from API: {resolved_url}")
@@ -260,7 +260,7 @@ def _load_api_payload(
     # TLS certificates are always verified. A private CA is trusted through
     # the REQUESTS_CA_BUNDLE environment variable, never by turning
     # verification off, since requests carry the bearer token.
-    def _send_request(
+    def send_request(
         *,
         request_headers: dict[str, str],
         cookies: dict[str, str] | None = None,
@@ -289,19 +289,19 @@ def _load_api_payload(
     }
 
     try:
-        response = _send_request(request_headers=headers)
+        response = send_request(request_headers=headers)
 
         debug_info["status_code"] = response.status_code
 
         if response.status_code == 401 and bearer_token is not None:
-            auth_detail = _extract_api_error_detail(response)
+            auth_detail = extract_api_error_detail(response)
             if auth_detail == "NOT_AUTHENTICATED":
                 retry_headers = {
                     key: value
                     for key, value in headers.items()
                     if key.lower() != "authorization"
                 }
-                response = _send_request(
+                response = send_request(
                     request_headers=retry_headers,
                     cookies={"viewer_session": bearer_token},
                 )
@@ -310,7 +310,7 @@ def _load_api_payload(
         response.raise_for_status()
         data = response.json()
         debug_info["payload_type"] = type(data).__name__
-        debug_info["payload_preview"] = _payload_preview(data)
+        debug_info["payload_preview"] = payload_preview(data)
         return data, debug_info
     except requests.exceptions.SSLError as e:
         raise DataLoadError(
@@ -328,7 +328,7 @@ def _load_api_payload(
         )
     except requests.exceptions.HTTPError as e:
         status_code = e.response.status_code if e.response is not None else None
-        error_detail = _extract_api_error_detail(e.response)
+        error_detail = extract_api_error_detail(e.response)
         error_url = None
         if e.response is not None:
             error_url = getattr(e.response, "url", None)
@@ -336,7 +336,7 @@ def _load_api_payload(
             try:
                 payload = e.response.json()
                 debug_info["payload_type"] = type(payload).__name__
-                debug_info["payload_preview"] = _payload_preview(payload)
+                debug_info["payload_preview"] = payload_preview(payload)
             except ValueError:
                 if e.response.text:
                     debug_info["payload_type"] = "text"
@@ -462,10 +462,10 @@ def load_data_from_api(
     bearer_token: str | None = None,
     custom_headers: dict[str, str] | None = None,
 ) -> pd.DataFrame:
-    data, _ = _load_api_payload(
+    data, _ = load_api_payload(
         api_url, bearer_token=bearer_token, custom_headers=custom_headers
     )
-    return _coerce_api_payload_to_dataframe(data)
+    return coerce_api_payload_to_dataframe(data)
 
 
 # Load data from API and return debug metadata for UI inspection.
@@ -474,10 +474,10 @@ def load_data_from_api_with_debug(
     bearer_token: str | None = None,
     custom_headers: dict[str, str] | None = None,
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
-    data, debug_info = _load_api_payload(
+    data, debug_info = load_api_payload(
         api_url, bearer_token=bearer_token, custom_headers=custom_headers
     )
-    df = _coerce_api_payload_to_dataframe(data)
+    df = coerce_api_payload_to_dataframe(data)
     debug_info["row_count"] = len(df)
     debug_info["columns"] = df.columns.tolist()
     return df, debug_info

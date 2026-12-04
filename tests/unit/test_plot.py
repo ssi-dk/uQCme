@@ -23,7 +23,7 @@ def plotly_theme(monkeypatch):
     monkeypatch.setattr(pio.templates, "default", "plotly")
 
 
-def _plotter_with_species_styling() -> QCPlotter:
+def plotter_with_species_styling() -> QCPlotter:
     return QCPlotter(
         UQCMeConfig(
             app={
@@ -45,7 +45,7 @@ def _plotter_with_species_styling() -> QCPlotter:
 
 
 def test_species_bar_chart_uses_standard_color_and_includes_missing_values():
-    plotter = _plotter_with_species_styling()
+    plotter = plotter_with_species_styling()
     data = pd.DataFrame(
         {
             "species": [
@@ -72,7 +72,7 @@ def test_species_bar_chart_uses_standard_color_and_includes_missing_values():
 
 
 def test_species_bar_chart_honors_top_n_and_handles_missing_column():
-    plotter = _plotter_with_species_styling()
+    plotter = plotter_with_species_styling()
     data = pd.DataFrame({"species": ["A", "A", "B", "C"]})
 
     figure = plotter.create_species_bar_chart(data, top_n=2)

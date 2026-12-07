@@ -1,6 +1,7 @@
 """Unit tests for configuration models."""
 
 import unittest
+from pathlib import Path
 
 from pydantic import ValidationError
 
@@ -231,3 +232,42 @@ class TestConfigModels(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    # Empty or blank path strings are rejected rather than read as ".".
+    def test_empty_paths_are_rejected(self):
+        base_input = {
+            "data": {"file": "output/qc_results.tsv"},
+            "mapping": "config/mapping.yaml",
+            "qc_rules": "config/QC_rules.tsv",
+            "qc_tests": "config/QC_tests.tsv",
+        }
+        qc_section = {"input": base_input, "output": {}}
+        cases = [
+            {"app": {"input": {**base_input, "warnings": ""}}},
+            {"app": {"input": {**base_input, "mapping": ""}}},
+            {"qc": {**qc_section, "output": {"results": "  "}}},
+            {"log": {"file": ""}},
+        ]
+
+        for config in cases:
+            with (
+                self.subTest(config=config),
+                self.assertRaisesRegex(ValidationError, "path must not be empty"),
+            ):
+                UQCMeConfig(**config)
+
+    # Omitting optional paths still gives None or the documented default.
+    def test_omitted_paths_keep_defaults(self):
+        config = UQCMeConfig(
+            app={
+                "input": {
+                    "data": {"file": "output/qc_results.tsv"},
+                    "mapping": "config/mapping.yaml",
+                    "qc_rules": "config/QC_rules.tsv",
+                    "qc_tests": "config/QC_tests.tsv",
+                }
+            }
+        )
+
+        self.assertIsNone(config.app.input.warnings)
+        self.assertEqual(config.log.file, Path("uqcme.log"))

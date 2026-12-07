@@ -2,13 +2,25 @@ import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
 
 from .exceptions import ConfigError
 
 HEX_COLOR_PATTERN = re.compile(r"^#[0-9A-Fa-f]{6}$")
+
+
+# Reject an empty or blank path string before it is coerced to Path, where
+# pathlib would silently read it as ".". An absent value is expressed by
+# omitting the key, never by an empty string.
+def reject_empty_path(value: object) -> object:
+    if isinstance(value, str) and value.strip() == "":
+        raise ValueError("path must not be empty; omit the key instead")
+    return value
+
+
+NonEmptyPath = Annotated[Path, BeforeValidator(reject_empty_path)]
 
 
 # The `data` section of a QC or app input, exactly as written in YAML.
@@ -105,6 +117,10 @@ def to_data_source(raw: RawDataInput) -> DataSource:
             raise ConfigError(
                 "File data input cannot include API-only fields: " + ", ".join(present)
             )
+        if raw.file.strip() == "":
+            raise ConfigError(
+                "Data input 'file' must not be empty; omit the key instead"
+            )
         return TSVDataSource(path=Path(raw.file))
     if raw.api_call is None:
         raise ConfigError("Data input must set either 'file' or 'api_call'")
@@ -147,15 +163,15 @@ def override_data_input(base: RawDataInput, override: RawDataInput) -> RawDataIn
 # Input files for a QC processing run.
 class QCInput(BaseModel):
     data: RawDataInput
-    mapping: Path
-    qc_rules: Path
-    qc_tests: Path
+    mapping: NonEmptyPath
+    qc_rules: NonEmptyPath
+    qc_tests: NonEmptyPath
 
 
 # Output files for a QC processing run.
 class QCOutput(BaseModel):
-    results: Path = Path("qc_results.tsv")
-    warnings: Path = Path("qc_warnings.tsv")
+    results: NonEmptyPath = Path("qc_results.tsv")
+    warnings: NonEmptyPath = Path("qc_warnings.tsv")
 
 
 class QCConfig(BaseModel):
@@ -170,10 +186,10 @@ class AppServer(BaseModel):
 
 class AppInput(BaseModel):
     data: RawDataInput
-    mapping: Path
-    qc_rules: Path
-    qc_tests: Path
-    warnings: Path | None = None
+    mapping: NonEmptyPath
+    qc_rules: NonEmptyPath
+    qc_tests: NonEmptyPath
+    warnings: NonEmptyPath | None = None
 
 
 class SampleApiAction(BaseModel):
@@ -277,7 +293,7 @@ class AppConfig(BaseModel):
 
 
 class LogConfig(BaseModel):
-    file: Path = Path("uqcme.log")
+    file: NonEmptyPath = Path("uqcme.log")
 
 
 class UQCMeConfig(BaseModel):

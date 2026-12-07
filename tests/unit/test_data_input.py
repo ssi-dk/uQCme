@@ -104,9 +104,13 @@ def test_file_source():
     assert source == TSVDataSource(path=Path("results.tsv"))
 
 
-# An explicit empty string is a configured value, not an absent one.
+# An explicit empty string is a configured value, not an absent one, but it
+# is not a valid path, so it is rejected rather than read as ".".
 def test_empty_string_counts_as_configured():
-    assert to_data_source(RawDataInput(file="")) == TSVDataSource(path=Path(""))
+    with pytest.raises(ConfigError, match="'file' must not be empty"):
+        to_data_source(RawDataInput(file=""))
+    with pytest.raises(ConfigError, match="'file' must not be empty"):
+        to_data_source(RawDataInput(file="  "))
     with pytest.raises(ConfigError, match="both 'file' and 'api_call'"):
         to_data_source(RawDataInput(file="", api_call=API_URL))
 

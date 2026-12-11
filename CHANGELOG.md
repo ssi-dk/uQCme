@@ -53,14 +53,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Raw YAML data sections (`RawDataInput`) are validated into typed
   `TSVDataSource`/`APIDataSource` objects before loading; the CLI and dashboard
   share one bundled-defaults loader.
-- Development uses uv in place of Pixi. `pyproject.toml` is the only
-  dependency list, pinned by `uv.lock`; the `dev` extra is now a `dev`
-  dependency group. CI tests, lints and builds from the lock file.
+- Development, CI tests, and linting use the locked Pixi environments.
+  Package dependencies are declared in `pyproject.toml`. Pixi manages
+  development tools and the Python 3.12–3.14 test environments.
 - Standalone bundles are built for Linux aarch64 as well as x86-64, and each
   release asset has a `.sha256` file. Runtime downloads follow the build
   host's architecture unless `--architecture` is given.
-- Standalone bundles install the dependency versions pinned in `uv.lock`,
-  checked by hash, instead of the newest versions PyPI offers at build time.
+- Standalone bundles verify dependency hashes from `pixi.lock` for their
+  profile, platform and Python version.
 
 ### Removed
 

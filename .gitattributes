@@ -1,2 +1,2 @@
-# Regenerate lock conflicts with `uv lock` instead of merging them
-uv.lock merge=binary linguist-generated=true
+# Regenerate lock conflicts with `pixi lock` instead of merging them.
+pixi.lock merge=binary linguist-generated=true

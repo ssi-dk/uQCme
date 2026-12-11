@@ -3,14 +3,14 @@
 Run the maintained environment from the repository root:
 
 ```bash
-uv run python tests/run.py essential    # routine functional baseline
-uv run python tests/run.py conditional  # remaining regressions after relevant changes
-uv run python tests/run.py all          # complete local suite before release / broad changes
-uv run pytest -m standalone tests/test_python_standalone_packaging.py
-uv run pytest -m dashboard_smoke tests/unit/test_dashboard_smoke.py
+pixi run --locked python tests/run.py essential    # routine functional baseline
+pixi run --locked python tests/run.py conditional  # remaining regressions after relevant changes
+pixi run --locked python tests/run.py all          # complete local suite before release / broad changes
+pixi run --locked pytest -m standalone tests/test_python_standalone_packaging.py
+pixi run --locked pytest -m dashboard_smoke tests/unit/test_dashboard_smoke.py
 ```
 
-`uv run pytest` runs the complete suite, not the essential selection. Pytest configures the source import path centrally.
+`pixi run --locked pytest` runs the complete suite, not the essential selection. Pytest configures the source import path centrally.
 
 ## Responsibilities
 

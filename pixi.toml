@@ -1,0 +1,45 @@
+[workspace]
+name = "uqcme"
+channels = ["conda-forge"]
+platforms = ["linux-64", "linux-aarch64", "osx-arm64", "osx-64"]
+
+[feature.cli.pypi-dependencies]
+uqcme = { path = ".", editable = true }
+
+[feature.app.pypi-dependencies]
+uqcme = { path = ".", editable = true, extras = ["app"] }
+
+[feature.dev.pypi-dependencies]
+pytest = ">=9.0.1,<10"
+ruff = ">=0.17,<0.18"
+getpybs = ">=0.1.0"
+
+[feature.py312.dependencies]
+python = "3.12.*"
+
+[feature.py313.dependencies]
+python = "3.13.*"
+
+[feature.py314.dependencies]
+python = "3.14.*"
+
+# The same solve supplies CI and both bundle profiles for each Python version.
+[environments]
+default = { features = ["py312", "app", "dev"], solve-group = "py312" }
+py313 = { features = ["py313", "app", "dev"], solve-group = "py313" }
+py314 = { features = ["py314", "app", "dev"], solve-group = "py314" }
+bundle-cli-py312 = { features = ["py312", "cli"], solve-group = "py312" }
+bundle-dashboard-py312 = { features = ["py312", "app"], solve-group = "py312" }
+bundle-cli-py313 = { features = ["py313", "cli"], solve-group = "py313" }
+bundle-dashboard-py313 = { features = ["py313", "app"], solve-group = "py313" }
+bundle-cli-py314 = { features = ["py314", "cli"], solve-group = "py314" }
+bundle-dashboard-py314 = { features = ["py314", "app"], solve-group = "py314" }
+
+[tasks]
+test = "python tests/run.py essential"
+test-conditional = "python tests/run.py conditional"
+test-all = "python tests/run.py all"
+test-packaging = "pytest -m standalone tests/test_python_standalone_packaging.py"
+test-dashboard-smoke = "pytest -m dashboard_smoke tests/unit/test_dashboard_smoke.py"
+build-standalone = "python scripts/build_python_standalone_bundle.py --download-python --profile all"
+build-standalone-local = "python scripts/build_python_standalone_bundle.py --python-bin .pixi/envs/default/bin/python --profile all"

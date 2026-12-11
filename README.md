@@ -94,7 +94,7 @@ pip install .
 pip install ".[all]"
 ```
 
-For development, use `uv sync` instead; see [Development](#development).
+For development, follow the [Pixi setup](#development).
 
 ## Usage
 
@@ -417,7 +417,7 @@ downloads a Python runtime for the build host's architecture, so build each
 Linux architecture on a Linux host of that architecture.
 
 ```bash
-uv run python scripts/build_python_standalone_bundle.py --download-python --profile all
+pixi run --locked python scripts/build_python_standalone_bundle.py --download-python --profile all
 ```
 
 The build writes both profiles:
@@ -465,20 +465,21 @@ FAIL_CUSTOM	Fail - Custom QC	Custom quality control failed	3		CUSTOM1,CUSTOM2	re
 
 ## Development
 
-This project uses [uv](https://docs.astral.sh/uv/) for dependency management.
-`pyproject.toml` declares the dependencies and `uv.lock` pins them.
+This project uses [Pixi](https://pixi.sh/) for dependency management.
+`pyproject.toml` declares app dependencies and `pixi.toml` defines the environments.
+`pixi.lock` pins the app, development and standalone bundle dependencies.
 
 To set up the development environment, with the dashboard dependencies and
 the test, lint and build tools:
 
 ```bash
-uv sync
+pixi install --locked
 ```
 
 To run tests:
 
 ```bash
-uv run pytest
+pixi run --locked pytest
 ```
 
 ### Project Structure
@@ -509,7 +510,7 @@ uQCme/
 ### Running Tests
 
 ```bash
-uv run pytest
+pixi run --locked pytest
 ```
 
 See `tests/README.md` for the test selections.

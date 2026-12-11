@@ -7,18 +7,24 @@ on:
 permissions:
   contents: read
 
-# Ruff comes from uv.lock, so CI lints with the same version as local runs.
+# Ruff comes from pixi.lock, so CI lints with the same version as local runs.
 jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: astral-sh/setup-uv@v10.4.2
-      - run: uv run --locked ruff check .
+      - uses: prefix-dev/setup-pixi@v0.9.4
+        with:
+          pixi-version: v0.83.0
+          locked: true
+      - run: pixi run --locked ruff check .
 
   format:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: astral-sh/setup-uv@v10.4.2
-      - run: uv run --locked ruff format --check .
+      - uses: prefix-dev/setup-pixi@v0.9.4
+        with:
+          pixi-version: v0.83.0
+          locked: true
+      - run: pixi run --locked ruff format --check .

@@ -48,17 +48,6 @@ all = [
     "openpyxl>=3.0.0",
 ]
 
-# Tools for tests, linting and standalone bundle builds. `uv sync` installs
-# this group by default; the project itself is included with the app extra so
-# the dashboard tests can run.
-[dependency-groups]
-dev = [
-    "uQCme[app]",
-    "pytest>=9.0.1,<10",
-    "ruff>=0.17,<0.18",
-    "getpybs>=0.1.0",
-]
-
 [project.scripts]
 uqcme = "uQCme.cli.main:main"
 uqcme-dashboard = "uQCme.app.main:main"
@@ -91,7 +80,7 @@ markers = [
 ]
 
 # Ruff's default rule set changes between minor versions, so require the
-# range the dev dependency group pins and update both together.
+# range the Pixi dev feature pins and update both together.
 [tool.ruff]
 required-version = ">=0.17,<0.18"
 target-version = "py312"

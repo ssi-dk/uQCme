@@ -14,6 +14,8 @@ import tarfile
 from datetime import UTC, datetime
 from pathlib import Path
 
+import yaml
+
 # Verified bootstrap published by the Python eMudhra security advisory.
 MINIMUM_PIP = (26, 2, 2)
 PIP_WHEEL = "pip-26.2.2-py3-none-any.whl"
@@ -27,7 +29,6 @@ DEFAULT_DIST_BASE = APP_ROOT / "packaging" / "dist"
 PROFILES = {
     "cli": {
         "dist_name": "uqcme-cli-standalone",
-        "install_extra": "cli",
         "launchers": {
             "uqcme": "uQCme.cli.main",
         },
@@ -35,7 +36,6 @@ PROFILES = {
     },
     "dashboard": {
         "dist_name": "uqcme-dashboard-standalone",
-        "install_extra": "all",
         "launchers": {
             "uqcme": "uQCme.cli.main",
             "uqcme-dashboard": "uQCme.app.main",
@@ -178,7 +178,7 @@ def download_python_archive(args, download_dir):
     except subprocess.CalledProcessError:
         raise SystemExit(
             "Failed to download python-build-standalone with getpybs. "
-            "Run the build with `uv run` so getpybs is installed, or pass "
+            "Run the build with `pixi run --locked` so getpybs is installed, or pass "
             "--python-archive/--python-bin."
         )
 
@@ -315,37 +315,46 @@ def ensure_pip(python_bin, wheelhouse=""):
         )
 
 
-# Return the uv executable: the one running this script under `uv run`, else
-# the one on PATH.
-def uv_executable():
-    uv = os.environ.get("UV") or shutil.which("uv")
-    if uv is None:
-        raise SystemExit("uv is required to export the locked dependencies.")
-    return uv
+# Export the PyPI packages for the profile, platform and Python minor version
+# in pixi.lock. Conda supplies the build environment's Python and system libs.
+def export_locked_requirements(profile, runtime, requirements_path):
+    subdirs = {
+        ("Linux", "x86_64"): "linux-64",
+        ("Linux", "aarch64"): "linux-aarch64",
+        ("Darwin", "x86_64"): "osx-64",
+        ("Darwin", "arm64"): "osx-arm64",
+    }
+    subdir = subdirs.get((runtime["system"], runtime["machine"]))
+    python_minor = "".join(runtime["version"].split(".")[:2])
+    environment = f"bundle-{profile}-py{python_minor}"
+    lock = yaml.safe_load((APP_ROOT / "pixi.lock").read_text(encoding="utf-8"))
+    try:
+        references = lock["environments"][environment]["packages"][subdir]
+    except KeyError:
+        raise SystemExit(
+            f"pixi.lock has no {environment} profile for "
+            f"{runtime['system']}/{runtime['machine']}."
+        ) from None
 
-
-# Export the profile's locked third-party dependencies, with hashes, from
-# uv.lock. --frozen uses the checked-in lock as is and never re-resolves.
-def export_locked_requirements(profile, requirements_path):
-    install_extra = PROFILES[profile]["install_extra"]
-    run(
-        [
-            uv_executable(),
-            "export",
-            "--frozen",
-            "--format",
-            "requirements.txt",
-            "--no-dev",
-            "--no-emit-project",
-            "--extra",
-            install_extra,
-            "--project",
-            str(APP_ROOT),
-            "--output-file",
-            str(requirements_path),
-        ],
-        stdout=subprocess.DEVNULL,
-    )
+    packages = {
+        package["pypi"]: package for package in lock["packages"] if "pypi" in package
+    }
+    requirements = []
+    for reference in references:
+        if "pypi" not in reference:
+            continue
+        package = packages[reference["pypi"]]
+        if package["name"] == "uqcme":
+            continue  # The local application wheel is built and hashed below.
+        digest = package.get("sha256", "")
+        if not re.fullmatch(r"[0-9a-f]{64}", digest):
+            raise SystemExit(
+                f"pixi.lock has no SHA-256 for {package['name']} in {environment}."
+            )
+        requirements.append(
+            f"{package['name']}=={package['version']} --hash=sha256:{digest}\n"
+        )
+    requirements_path.write_text("".join(requirements), encoding="utf-8")
 
 
 # Build the uQCme wheel and add it, with its hash, to the requirements, so
@@ -362,7 +371,7 @@ def add_application_wheel(python_bin, requirements_path, wheel_dir, wheelhouse):
 
 
 # Install uQCme and its locked dependencies into bundle site-packages.
-# Hashes are required, so pip installs exactly what uv.lock pins.
+# Hashes are required, so pip installs exactly what pixi.lock pins.
 def install_application(python_bin, site_packages, requirements_path, wheelhouse):
     site_packages.mkdir(parents=True, exist_ok=True)
     command = [str(python_bin), "-m", "pip", "install", "--target", str(site_packages)]
@@ -481,12 +490,11 @@ def prepare_python_runtime(args, build_root):
         )
     if not python_bin.is_file() or not os.access(python_bin, os.X_OK):
         raise SystemExit(f"Python executable is not executable: {python_bin}")
-    validate_runtime_matches_host(python_bin)
-    return python_bin
+    return python_bin, validate_runtime_matches_host(python_bin)
 
 
 # Build one standalone profile.
-def build_profile(profile, python_bin, build_root, dist_base, wheelhouse):
+def build_profile(profile, python_bin, runtime, build_root, dist_base, wheelhouse):
     dist_root = dist_base / PROFILES[profile]["dist_name"]
     shutil.rmtree(dist_root, ignore_errors=True)
     dist_root.mkdir(parents=True)
@@ -499,7 +507,7 @@ def build_profile(profile, python_bin, build_root, dist_base, wheelhouse):
         python3_link.symlink_to(bundle_python.name)
 
     requirements_path = build_root / f"requirements-{profile}.txt"
-    export_locked_requirements(profile, requirements_path)
+    export_locked_requirements(profile, runtime, requirements_path)
     ensure_pip(bundle_python, wheelhouse)
     add_application_wheel(
         bundle_python, requirements_path, build_root / f"wheel-{profile}", wheelhouse
@@ -526,9 +534,11 @@ def main(argv=None):
     build_root.mkdir(parents=True)
     dist_base.mkdir(parents=True, exist_ok=True)
 
-    python_bin = prepare_python_runtime(args, build_root)
+    python_bin, runtime = prepare_python_runtime(args, build_root)
     for profile in selected_profiles(args.profile):
-        build_profile(profile, python_bin, build_root, dist_base, args.wheelhouse)
+        build_profile(
+            profile, python_bin, runtime, build_root, dist_base, args.wheelhouse
+        )
     return 0
 
 

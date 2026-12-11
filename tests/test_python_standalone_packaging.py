@@ -8,6 +8,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from scripts import build_python_standalone_bundle as builder
+
 APP_ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -47,13 +49,9 @@ def test_python_standalone_build_script_contains_profiles_and_launchers():
 
 # The dev environment should provide the runtime downloader the builder uses.
 @pytest.mark.standalone
-def test_dev_group_includes_standalone_build_tools():
-    pyproject_path = APP_ROOT / "pyproject.toml"
-    pyproject = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
-
-    dev = pyproject["dependency-groups"]["dev"]
-
-    assert any(requirement.startswith("getpybs") for requirement in dev)
+def test_pixi_dev_feature_includes_standalone_build_tools():
+    manifest = tomllib.loads((APP_ROOT / "pixi.toml").read_text(encoding="utf-8"))
+    assert "getpybs" in manifest["feature"]["dev"]["pypi-dependencies"]
 
 
 # Runtime downloads should follow the build host, since getpybs itself
@@ -93,15 +91,23 @@ def test_cli_profile_installs_core_runtime_dependencies():
     assert "requests>=2.31.0" in dependencies
 
 
-# Bundles install the dependencies pinned in uv.lock, checked by hash.
+# Bundles carry the pinned PyPI dependencies for the selected profile and target.
 @pytest.mark.standalone
-def test_bundle_installs_hash_checked_locked_dependencies():
-    script_text = (APP_ROOT / "scripts/build_python_standalone_bundle.py").read_text(
-        encoding="utf-8"
+@pytest.mark.parametrize("machine", ["x86_64", "aarch64"])
+@pytest.mark.parametrize("profile", ["cli", "dashboard"])
+def test_bundle_installs_hash_checked_locked_dependencies(tmp_path, profile, machine):
+    requirements = tmp_path / "requirements.txt"
+    builder.export_locked_requirements(
+        profile,
+        {"system": "Linux", "machine": machine, "version": "3.12.0"},
+        requirements,
     )
-
-    assert '"--frozen"' in script_text
-    assert '"--require-hashes"' in script_text
+    lines = requirements.read_text().splitlines()
+    names = {line.split("==", 1)[0] for line in lines}
+    assert {"requests", "pandas", "pyyaml"} <= names
+    assert ("streamlit" in names) == (profile == "dashboard")
+    assert names.isdisjoint({"uqcme", "ruff", "pytest", "getpybs"})
+    assert all(len(line.rsplit(" --hash=sha256:", 1)[1]) == 64 for line in lines)
 
 
 # The GitHub workflow should publish both tarballs for both architectures.
@@ -114,7 +120,9 @@ def test_github_action_builds_and_uploads_both_standalone_bundles():
 
     assert workflow["name"] == "Build Standalone Bundles"
     assert "workflow_dispatch" in workflow_text
-    assert "--download-python --profile all" in workflow_text
+    assert "pixi run --locked build-standalone" in workflow_text
+    manifest = tomllib.loads((APP_ROOT / "pixi.toml").read_text(encoding="utf-8"))
+    assert "--download-python --profile all" in manifest["tasks"]["build-standalone"]
     architectures = {
         entry["arch"]
         for entry in workflow["jobs"]["build"]["strategy"]["matrix"]["include"]

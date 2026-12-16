@@ -33,6 +33,7 @@ from uQCme.app.styling import SpeciesSupportStyling
 from uQCme.core.config import DataInput, SampleApiAction, UQCMeConfig
 from uQCme.core.engine import QCProcessor
 from uQCme.core.exceptions import ConfigError, DataLoadError, ValidationError
+from uQCme.core.identity import add_identity_options, print_identity
 from uQCme.core.loader import (
     _resolve_api_bearer_token,
     collect_duplicate_row_warnings,
@@ -3395,7 +3396,10 @@ def main():
         )
 
         # Parse known args to extract --config without failing on Streamlit args
+        add_identity_options(parser)
         args, remaining_args = parser.parse_known_args()
+        if print_identity(args):
+            return
 
         if args.export_pdf:
             from uQCme.app.report_export import (

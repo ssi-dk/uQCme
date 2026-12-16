@@ -8,8 +8,10 @@ configurable quality control rules and tests.
 
 import argparse
 import sys
+
 from uQCme.core.engine import QCProcessor
 from uQCme.core.exceptions import UQCMeError
+from uQCme.core.identity import add_identity_options, print_identity
 
 
 def main():
@@ -34,7 +36,10 @@ def main():
         help="Environment variable name containing bearer token for --api-call",
     )
 
+    add_identity_options(parser)
     args = parser.parse_args()
+    if print_identity(args):
+        return
 
     # Print header
     print("🔬 uQCme - Microbial Quality Control CLI Tool")

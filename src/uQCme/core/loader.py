@@ -4,7 +4,6 @@ import copy
 import os
 import pandas as pd
 import requests
-import urllib3
 import yaml
 from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 from typing import Union, Dict, Any, Optional, List, Tuple
@@ -97,6 +96,8 @@ def _resolve_api_bearer_token(
     api_bearer_token: Optional[str] = None, api_bearer_token_env: Optional[str] = None
 ) -> Optional[str]:
     """Resolve bearer token from explicit config value or environment."""
+    if api_bearer_token and api_bearer_token_env:
+        raise ConfigError("Set only one bearer token source")
     if api_bearer_token:
         return api_bearer_token
 
@@ -410,7 +411,6 @@ def _load_api_payload(
 
     def _send_request(
         *,
-        verify: bool,
         request_headers: Dict[str, str],
         cookies: Optional[Dict[str, str]] = None,
     ):
@@ -418,7 +418,7 @@ def _load_api_payload(
             resolved_url,
             headers=request_headers,
             timeout=30,
-            verify=verify,
+            verify=True,
             cookies=cookies,
         )
 
@@ -438,17 +438,7 @@ def _load_api_payload(
     }
 
     try:
-        verify_ssl = True
-        try:
-            response = _send_request(verify=verify_ssl, request_headers=headers)
-        except requests.exceptions.SSLError:
-            warning_msg = (
-                "SSL verification failed, retrying without SSL verification..."
-            )
-            logger.warning(warning_msg)
-            urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
-            verify_ssl = False
-            response = _send_request(verify=verify_ssl, request_headers=headers)
+        response = _send_request(request_headers=headers)
 
         debug_info["status_code"] = response.status_code
 
@@ -461,7 +451,6 @@ def _load_api_payload(
                     if key.lower() != "authorization"
                 }
                 response = _send_request(
-                    verify=verify_ssl,
                     request_headers=retry_headers,
                     cookies={"viewer_session": bearer_token},
                 )
@@ -472,6 +461,12 @@ def _load_api_payload(
         debug_info["payload_type"] = type(data).__name__
         debug_info["payload_preview"] = _payload_preview(data)
         return data, debug_info
+    except requests.exceptions.SSLError as e:
+        raise DataLoadError(
+            "TLS verification failed. Check the certificate and REQUESTS_CA_BUNDLE.",
+            error_type="tls",
+            debug_info=debug_info,
+        ) from e
     except requests.exceptions.Timeout as e:
         raise DataLoadError(
             f"API request timed out after 30 seconds: {e}",

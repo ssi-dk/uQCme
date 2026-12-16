@@ -1,0 +1,122 @@
+"""Safe, data-independent software and deployment identity."""
+
+import json
+import subprocess
+from pathlib import Path
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from uQCme import __version__
+
+
+# Accept only public-safe deployment labels and immutable identifiers.
+class DeploymentIdentity(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    schema_version: int = Field(default=1, ge=1, le=1)
+    flow_revision: str | None = Field(default=None, pattern=r"^[0-9a-f]{40}$")
+    installer_revision: str | None = Field(default=None, pattern=r"^[0-9a-f]{40}$")
+    flow_dirty: bool | None = None
+    installer_dirty: bool | None = None
+    runtime_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,80}$")
+    environment: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,40}$")
+    data_mode: str = Field(
+        default="unspecified", pattern=r"^(synthetic|live|unspecified)$"
+    )
+    artifact_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+
+
+# Validate packaged build metadata before it reaches diagnostic output.
+class BuildIdentity(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    revision: str | None = Field(default=None, pattern=r"^[0-9a-f]{40}$")
+    dirty: bool | None = None
+    built_at: str | None = Field(
+        default=None, pattern=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00$"
+    )
+
+
+# Packaged provenance takes priority; editable checkouts may report their own Git identity.
+def build_identity():
+    metadata = Path(__file__).parents[1] / "_build_info.json"
+    if metadata.is_file():
+        try:
+            return BuildIdentity.model_validate_json(metadata.read_text()).model_dump()
+        except (OSError, ValueError):
+            return BuildIdentity().model_dump()
+    root = Path(__file__).resolve().parents[3]
+    if (root / ".git").exists():
+        try:
+            revision = subprocess.check_output(
+                ["git", "-C", str(root), "rev-parse", "HEAD"],
+                text=True,
+                stderr=subprocess.DEVNULL,
+                timeout=2,
+            ).strip()
+            dirty = bool(
+                subprocess.check_output(
+                    ["git", "-C", str(root), "status", "--porcelain"],
+                    text=True,
+                    stderr=subprocess.DEVNULL,
+                    timeout=2,
+                ).strip()
+            )
+            return BuildIdentity(revision=revision, dirty=dirty).model_dump()
+        except (OSError, ValueError, subprocess.SubprocessError):
+            pass
+    return BuildIdentity().model_dump()
+
+
+# Sidecar metadata is optional; malformed or unknown fields never leak through diagnostics.
+def runtime_identity(config_path=None):
+    result = {
+        "schema_version": 1,
+        "software": {"version": __version__, **build_identity()},
+    }
+    deployment = DeploymentIdentity().model_dump()
+    if config_path is not None:
+        path = Path(config_path).resolve().parent.parent / "deployment.json"
+        try:
+            deployment = DeploymentIdentity.model_validate_json(
+                path.read_text()
+            ).model_dump()
+        except (OSError, ValueError):
+            pass
+    result["deployment"] = deployment
+    return result
+
+
+# Keep a short identity visible in manual workflows without exposing configuration values.
+def identity_label(identity):
+    software = identity["software"]
+    revision = software["revision"]
+    build = revision[:12] if revision else "unknown"
+    if software["dirty"]:
+        build += "+dirty"
+    parts = [f"uQCme {software['version']}", f"build {build}"]
+    mode = identity["deployment"]["data_mode"]
+    if mode != "unspecified":
+        parts.append(mode + " data")
+    return " · ".join(parts)
+
+
+# Both front ends report software metadata without reading configuration contents.
+def add_identity_options(parser):
+    parser.add_argument(
+        "--version", action="store_true", help="Show the installed build"
+    )
+    parser.add_argument(
+        "--diagnostics",
+        action="store_true",
+        help="Show build and deployment metadata as JSON",
+    )
+
+
+# Return early before starting any application work.
+def print_identity(args):
+    if not (args.version or args.diagnostics):
+        return False
+    identity = runtime_identity(args.config)
+    print(
+        json.dumps(identity, indent=2) if args.diagnostics else identity_label(identity)
+    )
+    return True

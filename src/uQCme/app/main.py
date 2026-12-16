@@ -2532,6 +2532,7 @@ class QCDashboard:
             else:
                 st.caption("No quality metric values available.")
 
+
         # ---------------------------------------------------------
         # Detected Organisms (Bracken)
         # ---------------------------------------------------------
@@ -2562,7 +2563,9 @@ class QCDashboard:
                     bracken.get("Second Species Percent"),
                 ),
                 (
-                    "Unclassified",
+                    "Unclassified"
+                    if bracken.get("Unclassified Percent") is not None
+                    else None,
                     bracken.get("Unclassified Percent"),
                 ),
             ]
@@ -2579,24 +2582,26 @@ class QCDashboard:
                     [3, 1], gap="small"
                 )
 
-                organism_col.write(
-                    escape(str(organism), quote=True)
-                )
+                with organism_col:
+                    st.write(escape(str(organism), quote=True))
 
                 formatted_percentage = self._format_sample_percentage(
                     percentage
                 )
+
                 if formatted_percentage:
-                    percentage_col.markdown(
-                        f"<div style='text-align: right; "
-                        f"font-weight: 600;'>"
-                        f"{escape(formatted_percentage, quote=True)}"
-                        "</div>",
-                        unsafe_allow_html=True,
-                    )
+                    with percentage_col:
+                        st.markdown(
+                            f"<div style='text-align: right; "
+                            f"font-weight: 600;'>"
+                            f"{escape(formatted_percentage, quote=True)}"
+                            "</div>",
+                            unsafe_allow_html=True,
+                        )
 
             if not has_organisms:
                 st.caption("No Bracken results available.")
+
 
         # ---------------------------------------------------------
         # Failed Rules - full width below the three columns

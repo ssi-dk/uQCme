@@ -340,8 +340,8 @@ def test_sample_details_renders_navigation_and_every_filtered_sample(streamlit_s
     assert "**Passed Rules:**" not in streamlit_stub.write_calls
     assert "✅ rule-1" not in streamlit_stub.write_calls
     assert streamlit_stub.columns_calls == [
-        ([1, 1, 1], {"gap": "large"}),
-        ([1, 1, 1], {"gap": "large"}),
+        (2, {"gap": "large"}),
+        (2, {"gap": "large"}),
     ]
     assert streamlit_stub.events.count("subheader:Failed Rules") == 2
     assert (

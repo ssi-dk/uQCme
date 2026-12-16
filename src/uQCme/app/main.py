@@ -1844,51 +1844,39 @@ class QCDashboard:
             filtered_data, metrics=plottable_metrics
         )
 
-        # Display charts in columns
-        col1, col2 = st.columns(2, gap="large")
+        # Keep each row compact when the plotter omits an optional figure.
+        def render_rows(charts):
+            visible = [
+                (key, title)
+                for key, title in charts
+                if overview_plots.get(key) is not None
+            ]
+            for start in range(0, len(visible), 2):
+                row = visible[start : start + 2]
+                for column, (key, title) in zip(
+                    st.columns(len(row), gap="large"), row, strict=True
+                ):
+                    with column:
+                        self.render_plotly_chart(
+                            overview_plots[key], f"overview_{key}", title
+                        )
 
-        with col1:
-            self.render_plotly_chart(
-                overview_plots.get("outcome_pie"),
-                "overview_outcome_pie",
-                "QC Outcomes Distribution",
-            )
-
-        with col2:
-            self.render_plotly_chart(
-                overview_plots.get("species_bar"),
-                "overview_species_bar",
-                "Species Distribution",
-            )
-
-        # Failed Rules Analysis
-        self.render_plotly_chart(
-            overview_plots.get("failed_rules"),
-            "overview_failed_rules",
-            "Most Common Failed Rules",
+        render_rows(
+            [
+                ("outcome_pie", "QC Outcomes Distribution"),
+                ("species_bar", "Species Distribution"),
+                ("failed_rules", "Most Common Failed Rules"),
+            ]
         )
-
-        # Group existing figures without reserving space for missing charts.
-        charts = [
-            (
-                overview_plots.get("metric_dist"),
-                "overview_metric_dist",
-                "Quality Metrics Distribution",
-            ),
-            (
-                overview_plots.get("correlation"),
-                "overview_correlation",
-                "Metrics Correlation",
-            ),
+        distributions = [
+            ("metric_dist", "Quality Metrics Distribution"),
+            ("metric_box", "Box Plot"),
+            ("correlation", "Metrics Correlation"),
         ]
-        visible = [chart for chart in charts if chart[0] is not None]
-        if visible:
+        if any(overview_plots.get(key) is not None for key, _ in distributions):
             st.divider()
-            for column, chart in zip(
-                st.columns(len(visible), gap="large"), visible, strict=True
-            ):
-                with column:
-                    self.render_plotly_chart(*chart)
+            st.subheader("QC Metric Distributions")
+            render_rows(distributions)
 
     # Render quality metrics visualizations.
     def render_quality_metrics_tab(self, filtered_data: pd.DataFrame):
@@ -2053,10 +2041,7 @@ class QCDashboard:
         species_field: str | None,
         detected_species_field: str | None,
     ):
-        basic_col, metrics_col, rules_col = st.columns(
-            [1, 1, 1],
-            gap="large",
-        )
+        basic_col, metrics_col = st.columns(2, gap="large")
 
         with basic_col:
             st.subheader("Basic Information")
@@ -2122,22 +2107,54 @@ class QCDashboard:
             else:
                 st.info("No quality metric values available for this sample.")
 
-        with rules_col:
-            st.subheader("Failed Rules")
-            failed_rules_val = sample_data.get("failed_rules")
-            if (
-                failed_rules_val
-                and pd.notna(failed_rules_val)
-                and isinstance(failed_rules_val, str)
-            ):
-                failed_rules = [
-                    rule.strip() for rule in failed_rules_val.split(",") if rule.strip()
-                ]
-                for rule_id in failed_rules:
-                    description = self.format_failed_rule(rule_id, sample_data)
-                    st.write(f"❌ {description}")
-            else:
-                st.write("✅ No failed rules")
+        st.subheader("Failed Rules")
+        failed_rules_val = sample_data.get("failed_rules")
+        if (
+            failed_rules_val
+            and pd.notna(failed_rules_val)
+            and isinstance(failed_rules_val, str)
+        ):
+            failed_rules = [
+                rule.strip() for rule in failed_rules_val.split(",") if rule.strip()
+            ]
+            for rule_id in failed_rules:
+                description = self.format_failed_rule(rule_id, sample_data)
+                st.write(f"❌ {description}")
+        else:
+            st.write("✅ No failed rules")
+
+    # Show only extra fields already visible in Data Preview, grouped by section.
+    def render_extra_fields(self, sample_data, groups):
+        if not groups:
+            return
+        with st.expander("Additional Results", expanded=False):
+            columns = st.columns(min(len(groups), 3), gap="medium")
+            for index, (section, fields) in enumerate(groups.items()):
+                with columns[index % len(columns)]:
+                    st.html(f"<strong>{escape(section)}</strong>")
+                    for field in fields:
+                        self.render_detail_value(
+                            field["field_name"], sample_data[field["column"]]
+                        )
+
+    # Resolve the current preset once for the entire view, excluding fields already shown.
+    def extra_detail_groups(self, data, displayed):
+        visible = set(st.session_state.get("data_preview_visible_columns", []))
+        if not visible:
+            return {}
+        visible.difference_update(displayed)
+        visible.difference_update(
+            entry.data_column for entry in self.get_quality_metric_catalog(data)
+        )
+        sections = self.get_selectable_columns_by_section(
+            self.get_columns_by_section(data)
+        )
+        groups = {}
+        for name, fields in sections.items():
+            selected = [field for field in fields if field["column"] in visible]
+            if selected:
+                groups[name] = selected
+        return groups
 
     # Render detailed sample information.
     def render_sample_details_tab(self, filtered_data: pd.DataFrame):
@@ -2220,6 +2237,18 @@ class QCDashboard:
         )
         st.markdown(navigation_html, unsafe_allow_html=True)
 
+        groups = self.extra_detail_groups(
+            filtered_data,
+            {
+                id_field,
+                outcome_field,
+                action_field,
+                species_field,
+                detected_species_field,
+                "failed_rules",
+                "missing_qc_fields",
+            },
+        )
         for (_, sample_data), anchor in zip(filtered_data.iterrows(), anchors):
             st.markdown(f'<a id="{anchor}"></a>', unsafe_allow_html=True)
             self.render_single_sample_details(
@@ -2231,6 +2260,7 @@ class QCDashboard:
                 species_field,
                 detected_species_field,
             )
+            self.render_extra_fields(sample_data, groups)
             st.markdown("[Back to sample index](#sample-index)")
             st.markdown("---")
 

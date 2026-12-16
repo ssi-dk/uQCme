@@ -30,8 +30,8 @@ and `pixi.toml` defines environments and tasks. `pixi.lock` pins the resolutions
 
 - Install/synchronize: `pixi install --locked`
 - Reinstall: `pixi reinstall --locked`
-- Test: `pixi run --locked test`
-- Packaging tests: `pixi run --locked test-packaging`
+- Test: `pixi run --locked python tests/run.py essential` (or `conditional`, `all`)
+- Packaging tests: `pixi run --locked pytest -m standalone tests/test_python_standalone_packaging.py`
 - Dashboard smoke tests: `pixi run --locked pytest -m dashboard_smoke tests/unit/test_dashboard_smoke.py`
 - Standalone bundles: `pixi run --locked python scripts/build_python_standalone_bundle.py --download-python --profile all`
 

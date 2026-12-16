@@ -55,7 +55,7 @@ The tool handles specific QC rules for the following species (as defined in the 
 
 ## Installation
 
-### Linux release bundles
+### Standalone bundles
 
 Each release on the
 [GitHub Releases page](https://github.com/ssi-dk/uQCme/releases) carries
@@ -403,6 +403,12 @@ To run tests:
 pixi run --locked pytest
 ```
 
+Run `pixi run --locked test-packaging-all` for the isolated packaging checks.
+
+The CLI and dashboard accept `--version` and `--diagnostics`. Diagnostics report
+software identity and allowlisted deployment metadata. They do not read
+configuration contents or report a configuration fingerprint.
+
 ### Project Structure
 
 ```
@@ -434,11 +440,7 @@ uQCme/
 pixi run --locked pytest
 ```
 
-Run `pixi run --locked test-packaging` for the isolated packaging checks.
-
-Both entry points accept `--version` and `--diagnostics`. Diagnostics report
-software identity and allowlisted deployment metadata. They do not read
-configuration contents or report a configuration fingerprint.
+See `tests/README.md` for the test selections.
 
 ### Contributing
 

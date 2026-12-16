@@ -7,12 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Distribution
-
-- Align the package version with 0.9.4 and use locked Pixi environments for development and CI.
-- Publish standalone Linux bundles with SHA-256 checksums for x86-64 and aarch64.
-- Retire the Conda and PyPI publication workflows, Conda recipes, separate requirements file and pip development extra. Existing published versions remain available.
-
 ### Added
 
 - Rule-aware species styling that distinguishes supported, unsupported,
@@ -38,6 +32,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   defaulting to 3600 pixels, sized to show about 100 sample rows.
 - New PDF export module: `src/uQCme/app/report_export.py`.
 - New dashboard CLI export option: `uqcme-dashboard --config <config.yaml> --export-pdf <report.pdf>`.
+
+### Distribution
+
+- Align the package version with 0.9.4 and use locked Pixi environments for development and CI.
+- Publish standalone Linux bundles with SHA-256 checksums for x86-64 and aarch64.
+- Retire the Conda and PyPI publication workflows, Conda recipes, separate requirements file and pip development extra. Existing published versions remain available.
 
 ### Changed
 

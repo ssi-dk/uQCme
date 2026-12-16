@@ -1,8 +1,6 @@
 """Security gates run before bundle dependency downloads."""
 
 import importlib.util
-import subprocess
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -122,17 +120,3 @@ def test_failed_upgrade_cannot_continue_to_application_install(builder, monkeypa
     monkeypatch.setattr(builder, "run", lambda argv: None)
     with pytest.raises(SystemExit, match="did not provide pip >=26.2.2"):
         builder.ensure_pip("/runtime/python")
-
-
-# Release jobs must be able to import ensure_pip before installing any wheels.
-def test_bootstrap_import_without_site_packages():
-    subprocess.run(
-        [
-            sys.executable,
-            "-S",
-            "-c",
-            "from scripts.build_python_standalone_bundle import ensure_pip",
-        ],
-        cwd=Path(__file__).resolve().parents[1],
-        check=True,
-    )

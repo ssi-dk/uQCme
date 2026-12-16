@@ -1,18 +1,13 @@
 """Tests for the dashboard smoke CLI helper."""
 
-import sys
-from pathlib import Path
-
 import pytest
-
-sys.path.insert(0, str(Path(__file__).parents[2] / "src"))
 
 from uQCme.app import smoke
 
 
+# The smoke helper should expose the options deployment commands need.
 @pytest.mark.dashboard_smoke
 def test_smoke_parser_documents_runtime_options():
-    """The smoke helper should expose the options deployment commands need."""
     help_text = smoke.build_parser().format_help()
 
     assert "--dashboard-command" in help_text
@@ -23,9 +18,9 @@ def test_smoke_parser_documents_runtime_options():
     assert "--timeout-seconds" in help_text
 
 
+# The smoke helper should launch through uqcme-dashboard.
 @pytest.mark.dashboard_smoke
 def test_dashboard_command_passes_streamlit_server_flags():
-    """The smoke helper should launch through uqcme-dashboard."""
     args = smoke.build_parser().parse_args(
         [
             "--config",
@@ -45,9 +40,9 @@ def test_dashboard_command_passes_streamlit_server_flags():
     assert "--server.port=49105" in command
 
 
+# 0.0.0.0 is a bind address, not the address we should probe.
 @pytest.mark.dashboard_smoke
 def test_probe_host_defaults_to_loopback_when_binding_all_interfaces():
-    """0.0.0.0 is a bind address, not the address we should probe."""
     args = smoke.build_parser().parse_args(
         [
             "--host",

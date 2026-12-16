@@ -36,10 +36,7 @@ bundle-cli-py314 = { features = ["py314", "cli"], solve-group = "py314" }
 bundle-dashboard-py314 = { features = ["py314", "app"], solve-group = "py314" }
 
 [tasks]
-test = "pytest"
-build = "pixi exec --spec rattler-build rattler-build build --recipe recipe.yaml"
-publish = "pixi exec --spec anaconda-client anaconda upload output/**/*.conda"
-login = "pixi exec --spec anaconda-client anaconda login"
+test = "pytest --strict-markers"
 build-standalone-cli = "python scripts/build_python_standalone_bundle.py --download-python --profile cli"
 build-standalone-dashboard = "python scripts/build_python_standalone_bundle.py --download-python --profile dashboard"
 test-packaging = "python -m pytest --noconftest --strict-markers tests/test_python_standalone_packaging.py tests/test_bundle_identity.py tests/test_pip_security.py"

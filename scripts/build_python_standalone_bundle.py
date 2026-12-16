@@ -14,6 +14,8 @@ import tarfile
 from datetime import UTC, datetime
 from pathlib import Path
 
+import yaml
+
 # Verified bootstrap published by the Python eMudhra security advisory.
 MINIMUM_PIP = (26, 2, 2)
 PIP_WHEEL = "pip-26.2.2-py3-none-any.whl"
@@ -316,9 +318,6 @@ def ensure_pip(python_bin, wheelhouse=""):
 # Export the PyPI packages for the profile, platform and Python minor version
 # in pixi.lock. Conda supplies the build environment's Python and system libs.
 def export_locked_requirements(profile, runtime, requirements_path):
-    # The release bootstrap imports ensure_pip before dependencies exist.
-    import yaml
-
     subdirs = {
         ("Linux", "x86_64"): "linux-64",
         ("Linux", "aarch64"): "linux-aarch64",

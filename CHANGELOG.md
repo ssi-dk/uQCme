@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Distribution
+
+- Align the package version with 0.9.4 and use locked Pixi environments for development and CI.
+- Publish standalone Linux bundles with SHA-256 checksums for x86-64 and aarch64.
+- Retire the Conda and PyPI publication workflows, Conda recipes, separate requirements file and pip development extra. Existing published versions remain available.
+
 ### Added
 
 - Rule-aware species styling that distinguishes supported, unsupported,

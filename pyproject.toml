@@ -48,14 +48,6 @@ all = [
     "openpyxl>=3.0.0",
 ]
 
-# Development dependencies
-dev = [
-    "streamlit>=1.28.0",
-    "plotly>=5.15.0",
-    "openpyxl>=3.0.0",
-    "pytest>=9.0.0",
-]
-
 [project.scripts]
 uqcme = "uQCme.cli.main:main"
 uqcme-dashboard = "uQCme.app.main:main"

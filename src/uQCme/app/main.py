@@ -23,6 +23,7 @@ import requests
 import streamlit as st
 from streamlit.web import cli as stcli
 
+from uQCme.app.batch_view import BATCH_KEY, select_loaded_batch
 from uQCme.app.plot import (
     QCPlotter,
     build_quality_metric_catalog,
@@ -813,6 +814,9 @@ class QCDashboard:
         if self.report_mode:
             return self.apply_report_filters(self.data)
 
+        if st.session_state.get("filters_reset"):
+            st.session_state.pop(BATCH_KEY, None)
+        batch_data, batch_selector_visible = select_loaded_batch(self.data)
         summary_container = st.sidebar.container()
         st.sidebar.header("🔍 Filters")
 
@@ -821,10 +825,10 @@ class QCDashboard:
             self.clear_all_filters()
 
         # Get filterable fields from mapping configuration
-        filterable_fields = self.get_filterable_fields(self.data)
+        filterable_fields = self.get_filterable_fields(batch_data)
 
-        # Apply filters
-        filtered_data = self.data.copy()
+        # Row filters operate on the selected view without changing the source.
+        filtered_data = batch_data.copy()
 
         # Check if filters should be reset
         reset_filters = st.session_state.get("filters_reset", False)
@@ -862,6 +866,8 @@ class QCDashboard:
         # Generate dynamic filters based on mapping configuration
         for field_info in filterable_fields:
             column = field_info["column"]
+            if batch_selector_visible and column == "BatchID":
+                continue
             field_name = field_info["field_name"]
 
             if column in filtered_data.columns:
@@ -1400,7 +1406,7 @@ class QCDashboard:
         if title:
             st.subheader(title)
         if fig:
-            st.plotly_chart(fig, width="content", key=key)
+            st.plotly_chart(fig, width="stretch", key=key)
 
     # Return a table height capped by config and sized to visible rows.
     def get_table_height(self, row_count: int) -> int:
@@ -1435,14 +1441,18 @@ class QCDashboard:
             # Put the select column first
             column_order = ["Select"] + column_order
 
-        # Configure columns
+        # Keep the original data keys for selections and use display names in the header.
         column_config = {}
+        for fields in self.get_columns_by_section(filtered_data).values():
+            for field in fields:
+                if not field["hidden"]:
+                    column_config.setdefault(field["column"], field["field_name"])
 
         # Configure float columns to show compact numbers
         for col in display_data.columns:
             if display_data[col].dtype in ["float64", "float32"]:
                 column_config[col] = st.column_config.NumberColumn(
-                    col, format="compact"
+                    column_config.get(col, col), format="compact"
                 )
 
         # Configure the select column if present
@@ -1804,7 +1814,7 @@ class QCDashboard:
         )
 
         # Display charts in columns
-        col1, col2 = st.columns(2)
+        col1, col2 = st.columns(2, gap="large")
 
         with col1:
             self.render_plotly_chart(
@@ -1827,18 +1837,27 @@ class QCDashboard:
             "Most Common Failed Rules",
         )
 
-        # Quality metrics if available
-        self.render_plotly_chart(
-            overview_plots.get("metric_dist"),
-            "overview_metric_dist",
-            "Quality Metrics Distribution",
-        )
-
-        self.render_plotly_chart(
-            overview_plots.get("correlation"),
-            "overview_correlation",
-            "Metrics Correlation",
-        )
+        # Group existing figures without reserving space for missing charts.
+        charts = [
+            (
+                overview_plots.get("metric_dist"),
+                "overview_metric_dist",
+                "Quality Metrics Distribution",
+            ),
+            (
+                overview_plots.get("correlation"),
+                "overview_correlation",
+                "Metrics Correlation",
+            ),
+        ]
+        visible = [chart for chart in charts if chart[0] is not None]
+        if visible:
+            st.divider()
+            for column, chart in zip(
+                st.columns(len(visible), gap="large"), visible, strict=True
+            ):
+                with column:
+                    self.render_plotly_chart(*chart)
 
     # Render quality metrics visualizations.
     def render_quality_metrics_tab(self, filtered_data: pd.DataFrame):
@@ -1979,6 +1998,19 @@ class QCDashboard:
         observed_text = observed if observed is not None else "unavailable"
         return f"{description}; observed {observed_text}"
 
+    # Keep labels quiet and values prominent, including literal punctuation.
+    @staticmethod
+    def render_detail_value(label: str, value):
+        text = (
+            "—"
+            if value is None or pd.isna(value) or not str(value).strip()
+            else str(value)
+        )
+        st.html(
+            f'<span style="opacity:0.75">{escape(label)}:</span> '
+            f"<strong>{escape(text)}</strong>"
+        )
+
     # Render one sample's existing detail presentation.
     def render_single_sample_details(
         self,
@@ -1997,7 +2029,7 @@ class QCDashboard:
 
         with basic_col:
             st.subheader("Basic Information")
-            st.write(f"**{id_field}:** {sample_data[id_field]}")
+            self.render_detail_value("Sample name", sample_data[id_field])
             missing_fields = sample_data.get("missing_qc_fields")
             if isinstance(missing_fields, str) and missing_fields.strip():
                 st.warning(
@@ -2008,7 +2040,7 @@ class QCDashboard:
             provided_species = None
             if species_field and species_field in sample_data:
                 provided_species = sample_data.get(species_field, "N/A")
-                st.write(f"**{species_field}:** {provided_species}")
+                self.render_detail_value("Provided species", provided_species)
 
             if detected_species_field:
                 detected_species = sample_data.get(detected_species_field)
@@ -2031,7 +2063,7 @@ class QCDashboard:
 
             if outcome_field and outcome_field in sample_data:
                 outcome = sample_data[outcome_field]
-                st.write(f"**{outcome_field}:** {outcome}")
+                self.render_detail_value("QC outcome", outcome)
 
             if (
                 action_field
@@ -2055,7 +2087,7 @@ class QCDashboard:
 
             if metric_entries:
                 for metric_name, metric_value in metric_entries:
-                    st.write(f"**{metric_name}:** {metric_value}")
+                    self.render_detail_value(metric_name, metric_value)
             else:
                 st.info("No quality metric values available for this sample.")
 
@@ -2606,7 +2638,7 @@ class QCDashboard:
                 if self.config.app is not None:
                     raw_data_input = self.config.app.input.data
                     if raw_data_input.api_call is not None:
-                        source_desc = f"API: {raw_data_input.api_call}"
+                        source_desc = "API"
                     elif raw_data_input.file is not None:
                         source_desc = f"File: {raw_data_input.file}"
 
@@ -2633,9 +2665,7 @@ class QCDashboard:
                                 self.data = pd.DataFrame()
 
                     if not self.data.empty:
-                        source_info_placeholder.info(
-                            f"**Current Source:**\n{source_desc}"
-                        )
+                        source_info_placeholder.caption(f"Source: {source_desc}")
 
                 st.markdown("---")
 
@@ -2697,8 +2727,8 @@ class QCDashboard:
                 [
                     "📊 Data Preview",
                     "📈 Overview",
-                    "🔍 Quality Metrics",
                     "🔬 Sample Details",
+                    "🔍 Quality Metrics",
                     "⚙️ QC Tests",
                     "⚠️ Warnings",
                 ]
@@ -2711,10 +2741,10 @@ class QCDashboard:
                 self.render_overview_tab(filtered_data)
 
             with tabs[2]:
-                self.render_quality_metrics_tab(filtered_data)
+                self.render_sample_details_tab(filtered_data)
 
             with tabs[3]:
-                self.render_sample_details_tab(filtered_data)
+                self.render_quality_metrics_tab(filtered_data)
 
             with tabs[4]:
                 self.render_qc_tests_tab()

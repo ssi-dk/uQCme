@@ -30,6 +30,7 @@ class StreamlitStub(types.ModuleType):
 
     def reset(self):
         self.events = []
+        self.html_calls = []
         self.columns_calls = []
         self.info_calls = []
         self.warning_calls = []
@@ -66,6 +67,9 @@ class StreamlitStub(types.ModuleType):
     def success(self, message):
         self.events.append("success")
         self.success_calls.append(message)
+
+    def html(self, message):
+        self.html_calls.append(message)
 
     def write(self, message):
         self.events.append("write")

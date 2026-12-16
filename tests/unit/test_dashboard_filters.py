@@ -109,7 +109,7 @@ def test_run_sorts_filtered_data_before_interactive_views(streamlit_stub, monkey
             return None
 
     class PlaceholderStub:
-        def info(self, message):
+        def caption(self, message):
             return None
 
     streamlit_stub.reset()
@@ -132,10 +132,16 @@ def test_run_sorts_filtered_data_before_interactive_views(streamlit_stub, monkey
         lambda *args, **kwargs: None,
         raising=False,
     )
+    labels_seen = []
+
+    def tabs(labels):
+        labels_seen.extend(labels)
+        return [ContextStub() for _ in labels]
+
     monkeypatch.setattr(
         streamlit_stub,
         "tabs",
-        lambda labels: [ContextStub() for _ in labels],
+        tabs,
         raising=False,
     )
 
@@ -171,9 +177,10 @@ def test_run_sorts_filtered_data_before_interactive_views(streamlit_stub, monkey
 
     dashboard.run()
 
+    assert labels_seen[2:4] == ["🔬 Sample Details", "🔍 Quality Metrics"]
     assert rendered_data == [
         ("render_data_tab", ["Sample-2", "Sample-10"]),
         ("render_overview_tab", ["Sample-2", "Sample-10"]),
-        ("render_quality_metrics_tab", ["Sample-2", "Sample-10"]),
         ("render_sample_details_tab", ["Sample-2", "Sample-10"]),
+        ("render_quality_metrics_tab", ["Sample-2", "Sample-10"]),
     ]

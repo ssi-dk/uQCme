@@ -58,10 +58,11 @@ def test_sample_details_renders_numeric_string_quality_metrics(streamlit_stub):
 
     dashboard.render_sample_details_tab(data)
 
-    assert "**Coverage:** 45.5" in streamlit_stub.write_calls
-    assert "**Number of genomes:** 2" in streamlit_stub.write_calls
-    assert "**QC Label:** good" in streamlit_stub.write_calls
-    assert "**RunID:** 12,345" not in streamlit_stub.write_calls
+    details = "\n".join(streamlit_stub.html_calls)
+    assert "Coverage:</span> <strong>45.5</strong>" in details
+    assert "Number of genomes:</span> <strong>2</strong>" in details
+    assert "QC Label:</span> <strong>good</strong>" in details
+    assert "RunID:</span> <strong>12,345</strong>" not in details
 
 
 def test_sample_details_resolves_detected_species_from_mapping():
@@ -333,8 +334,9 @@ def test_sample_details_renders_navigation_and_every_filtered_sample(streamlit_s
     assert 'href="#sample-sample-10"' in markdown
     assert "[Back to sample index](#sample-index)" in markdown
     assert "<select" not in markdown
-    assert streamlit_stub.write_calls.count("**sample_name:** Sample-2") == 1
-    assert streamlit_stub.write_calls.count("**sample_name:** Sample-10") == 1
+    details = "\n".join(streamlit_stub.html_calls)
+    assert details.count("Sample name:</span> <strong>Sample-2</strong>") == 1
+    assert details.count("Sample name:</span> <strong>Sample-10</strong>") == 1
     assert "**Passed Rules:**" not in streamlit_stub.write_calls
     assert "✅ rule-1" not in streamlit_stub.write_calls
     assert streamlit_stub.columns_calls == [

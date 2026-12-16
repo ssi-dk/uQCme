@@ -24,6 +24,12 @@ app:
     qc_tests: "./input/example/QC_tests.tsv"
     warnings: "./output/example/uQCme_rule_warnings.tsv"
   dashboard:
+    # Use all available charts, or list their IDs in display order.
+    # overview:
+    #   charts: all  # or [metric_box, outcome_pie, correlation]
+    #   labels:
+    #     metric_box: "Distribution by group"
+    # Other IDs: species_bar, failed_rules, metric_dist
     categorical_filter_threshold: 20  # Max unique values for dropdown filter
     max_displayed_rules: 10           # Max rules shown in sample details
     table_height: 3600                # Main table height in pixels (~100 rows)

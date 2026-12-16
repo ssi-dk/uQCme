@@ -2,7 +2,7 @@ import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
 
@@ -239,7 +239,45 @@ class SampleDetailsConfig(BaseModel):
     index_columns: list[str] | None = None
 
 
+# Figure keys are stable across changes to dashboard headings.
+SUMMARY_LABELS = {
+    "outcome_pie": "QC Outcomes Distribution",
+    "species_bar": "Species Distribution",
+    "failed_rules": "Most Common Failed Rules",
+}
+DISTRIBUTION_LABELS = {
+    "metric_dist": "Quality Metrics Distribution",
+    "metric_box": "Box Plot",
+    "correlation": "Metrics Correlation",
+}
+OVERVIEW_LABELS = SUMMARY_LABELS | DISTRIBUTION_LABELS
+
+
+class OverviewConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    charts: Literal["all"] | list[str] = "all"
+    labels: dict[str, str] = Field(default_factory=dict)
+
+    # Reject typos and repeated widget keys before rendering.
+    @field_validator("charts", "labels")
+    @classmethod
+    def validate_chart_options(cls, value):
+        if value == "all":
+            return value
+        unknown = set(value).difference(OVERVIEW_LABELS)
+        if unknown:
+            raise ValueError(f"Unknown overview chart IDs: {sorted(unknown)}")
+        if isinstance(value, list) and len(set(value)) != len(value):
+            raise ValueError("Overview chart IDs must be unique")
+        if isinstance(value, dict) and any(
+            not label.strip() for label in value.values()
+        ):
+            raise ValueError("Overview labels must not be blank")
+        return value
+
+
 class DashboardConfig(BaseModel):
+    overview: OverviewConfig = Field(default_factory=OverviewConfig)
     categorical_filter_threshold: int = 20
     max_displayed_rules: int = 10
     table_height: int = Field(default=3600, ge=200)
@@ -250,7 +288,7 @@ class DashboardConfig(BaseModel):
     report_mode: ReportModeConfig = Field(default_factory=ReportModeConfig)
     sample_api_actions: list[SampleApiAction] = Field(default_factory=list)
 
-    @field_validator("column_presets", "sample_details", mode="before")
+    @field_validator("column_presets", "sample_details", "overview", mode="before")
     @classmethod
     def optional_dashboard_defaults(cls, value):
         return {} if value is None else value

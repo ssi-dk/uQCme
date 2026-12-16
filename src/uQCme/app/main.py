@@ -36,6 +36,9 @@ from uQCme.app.plot import (
 )
 from uQCme.app.styling import SpeciesSupportStyling
 from uQCme.core.config import (
+    DISTRIBUTION_LABELS,
+    OVERVIEW_LABELS,
+    SUMMARY_LABELS,
     APIDataSource,
     AppConfig,
     DashboardDataInput,
@@ -1835,7 +1838,11 @@ class QCDashboard:
 
     # Render the overview tab with summary statistics.
     def render_overview_tab(self, filtered_data: pd.DataFrame):
-        # st.header("📈 Overview")
+        overview = self.app_config.dashboard.overview
+        if not overview.charts:
+            st.caption("No overview charts selected.")
+            return
+        labels = OVERVIEW_LABELS | overview.labels
         metric_catalog = self.get_quality_metric_catalog(filtered_data)
         plottable_metrics = get_plottable_quality_metric_columns(metric_catalog)
 
@@ -1845,38 +1852,32 @@ class QCDashboard:
         )
 
         # Keep each row compact when the plotter omits an optional figure.
-        def render_rows(charts):
-            visible = [
-                (key, title)
-                for key, title in charts
-                if overview_plots.get(key) is not None
-            ]
+        def render_rows(keys):
+            visible = [key for key in keys if overview_plots.get(key) is not None]
             for start in range(0, len(visible), 2):
                 row = visible[start : start + 2]
-                for column, (key, title) in zip(
+                for column, key in zip(
                     st.columns(len(row), gap="large"), row, strict=True
                 ):
                     with column:
                         self.render_plotly_chart(
-                            overview_plots[key], f"overview_{key}", title
+                            overview_plots[key], f"overview_{key}", labels[key]
                         )
 
-        render_rows(
-            [
-                ("outcome_pie", "QC Outcomes Distribution"),
-                ("species_bar", "Species Distribution"),
-                ("failed_rules", "Most Common Failed Rules"),
-            ]
-        )
-        distributions = [
-            ("metric_dist", "Quality Metrics Distribution"),
-            ("metric_box", "Box Plot"),
-            ("correlation", "Metrics Correlation"),
-        ]
-        if any(overview_plots.get(key) is not None for key, _ in distributions):
+        selected = labels if overview.charts == "all" else overview.charts
+        if not any(overview_plots.get(key) is not None for key in selected):
+            st.caption("No selected charts are available for this view.")
+            return
+
+        # Explicit lists can interleave charts from either group.
+        if overview.charts != "all":
+            render_rows(overview.charts)
+            return
+        render_rows(SUMMARY_LABELS)
+        if any(overview_plots.get(key) is not None for key in DISTRIBUTION_LABELS):
             st.divider()
             st.subheader("QC Metric Distributions")
-            render_rows(distributions)
+            render_rows(DISTRIBUTION_LABELS)
 
     # Render quality metrics visualizations.
     def render_quality_metrics_tab(self, filtered_data: pd.DataFrame):

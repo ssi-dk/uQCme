@@ -50,7 +50,7 @@ app:
               - Contigs
               - Depth
         LabA:
-          description: Placeholder for fbi
+          description: Example column selection for Lab A
           columns:
             Basic:
               - Name
@@ -73,7 +73,7 @@ app:
               - Unclassified Label
               - Unclassified Percent
         LabB:
-          description: Placeholder for rar
+          description: Example column selection for Lab B
           columns:
             Basic:
               - Name

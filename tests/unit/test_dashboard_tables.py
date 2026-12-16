@@ -388,3 +388,43 @@ def test_column_information_preserves_legacy_explanations(streamlit_stub):
     information = "\n".join(str(value) for value in streamlit_stub.write_calls)
     assert "Legacy depth explanation" in information
     assert not any(line.endswith(" - ") for line in information.splitlines())
+
+
+# A deployment can supply a named view without adding application defaults.
+def test_external_column_preset_in_data_preview(tmp_path, streamlit_stub):
+    import yaml
+
+    from uQCme.core.loader import load_config_from_file
+
+    dashboard = bare_dashboard()
+    config = dashboard.config.model_dump(mode="json", exclude_unset=True)
+    config["app"]["dashboard"]["column_presets"] = {
+        "default": "Dispatch",
+        "presets": {
+            "Dispatch": {
+                "description": "Packing list",
+                "columns": {"Location": ["Shelf"], "Item": ["Label"]},
+            },
+            "All": {"columns": "*"},
+        },
+    }
+    path = tmp_path / "config.yaml"
+    path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+    dashboard.config = load_config_from_file(path)
+    dashboard.mapping = parse_mapping(
+        {
+            "Sections": {
+                "Item": {"Label": {"data": {"mapping": "label"}}},
+                "Location": {"Shelf": {"data": {"mapping": "shelf"}}},
+            }
+        }
+    )
+    dashboard.data = pd.DataFrame([{"label": "Box", "shelf": "A", "note": "extra"}])
+
+    dashboard.render_data_tab(dashboard.data)
+
+    assert "button:Dispatch" in streamlit_stub.events
+    assert "button:All" in streamlit_stub.events
+    assert "caption:Packing list · 2 columns" in streamlit_stub.events
+    displayed, _ = streamlit_stub.data_editor_calls[0]
+    assert list(displayed.columns) == ["shelf", "label"]

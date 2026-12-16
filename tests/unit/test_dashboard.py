@@ -32,6 +32,7 @@ class StreamlitStub(types.ModuleType):
 
     def __init__(self):
         super().__init__("streamlit")
+        self.cache_data = lambda *args, **kwargs: lambda func: func
         self.sidebar = types.SimpleNamespace()
         self.sidebar.container = self._sidebar_container
         self.sidebar.header = self._sidebar_header
@@ -1102,10 +1103,14 @@ def test_sample_details_renders_numeric_string_quality_metrics():
 
     dashboard.render_sample_details_tab(data)
 
-    assert "**Coverage:** 45.5" in streamlit_stub.write_calls
-    assert "**Number of genomes:** 2" in streamlit_stub.write_calls
-    assert "**QC Label:** good" in streamlit_stub.write_calls
-    assert "**RunID:** 12,345" not in streamlit_stub.write_calls
+    markdown = "\n".join(
+        message for message, _ in streamlit_stub.markdown_calls
+    )
+
+    assert "Coverage:</span> **45.5**" in markdown
+    assert "Number of genomes:</span> **2**" in markdown
+    assert "QC Label:</span> **good**" in markdown
+    assert "RunID:</span>" not in markdown
 
 
 def test_sample_details_resolves_detected_species_from_mapping():
@@ -1227,16 +1232,31 @@ def test_sample_details_renders_detected_species_match_status():
     detected_markdown = [
         message
         for message, _ in streamlit_stub.markdown_calls
-        if "**detected species:**" in message
+        if "Detected species (rMLST):</span>" in message
     ]
+
     assert len(detected_markdown) == len(data)
+
+    # Matching species.
     assert "color: #00AA00" in detected_markdown[0]
     assert "escherichia coli" in detected_markdown[0]
+
+    # Mismatching species.
     assert "color: #DC143C" in detected_markdown[1]
     assert "Klebsiella pneumoniae" in detected_markdown[1]
-    assert "color: #DC143C" in detected_markdown[2]
+
+    # Missing detected species.
     assert "—" in detected_markdown[2]
-    assert all("color: #00AA00" in detected_markdown[index] for index in (3, 4, 5))
+    assert "color: #DC143C" not in detected_markdown[2]
+    assert "color: #00AA00" not in detected_markdown[2]
+
+    # Accepted species aliases.
+    assert all(
+        "color: #00AA00" in detected_markdown[index]
+        for index in (3, 4, 5)
+    )
+
+    # Unknown, mismatching species.
     assert "color: #DC143C" in detected_markdown[6]
 
     navigation_html = next(
@@ -1330,6 +1350,9 @@ def test_run_sorts_filtered_data_before_interactive_views(monkeypatch):
         def info(self, message):
             return None
 
+        def caption(self, message):
+            return None
+
     streamlit_stub.reset()
     monkeypatch.setattr(streamlit_stub, "sidebar", RunSidebarStub())
     monkeypatch.setattr(
@@ -1392,8 +1415,8 @@ def test_run_sorts_filtered_data_before_interactive_views(monkeypatch):
     assert rendered_data == [
         ("render_data_tab", ["Sample-2", "Sample-10"]),
         ("render_overview_tab", ["Sample-2", "Sample-10"]),
-        ("render_quality_metrics_tab", ["Sample-2", "Sample-10"]),
         ("render_sample_details_tab", ["Sample-2", "Sample-10"]),
+        ("render_quality_metrics_tab", ["Sample-2", "Sample-10"]),
     ]
 
 
@@ -1484,21 +1507,28 @@ def test_sample_details_renders_navigation_and_every_filtered_sample():
     assert 'href="#sample-sample-10"' in markdown
     assert "[Back to sample index](#sample-index)" in markdown
     assert "<select" not in markdown
-    assert streamlit_stub.write_calls.count("**sample_name:** Sample-2") == 1
-    assert streamlit_stub.write_calls.count("**sample_name:** Sample-10") == 1
+    assert markdown.count("Sample name:</span> **Sample-2**") == 1
+    assert markdown.count("Sample name:</span> **Sample-10**") == 1
+
+    assert "**Passed Rules:**" not in markdown
     assert "**Passed Rules:**" not in streamlit_stub.write_calls
+    assert "Passed Rules:</span>" not in markdown
     assert "✅ rule-1" not in streamlit_stub.write_calls
+
     assert streamlit_stub.columns_calls == [
-        ([1, 1, 1], {"gap": "large"}),
-        ([1, 1, 1], {"gap": "large"}),
+        (3, {"gap": "large"}),
+        (3, {"gap": "large"}),
     ]
+
     assert streamlit_stub.events.count("subheader:Failed Rules") == 2
+
     assert (
         "❌ fastp q30_fraction must be ≥ 0.80; observed 0.6"
         in streamlit_stub.write_calls
     )
+
     assert "❌ PASS3" not in streamlit_stub.write_calls
-    assert "✅ No failed rules" in streamlit_stub.write_calls
+    assert "caption:No failed rules" in streamlit_stub.events
 
 
 def test_failed_rule_description_falls_back_without_rule_definition():

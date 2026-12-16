@@ -177,8 +177,12 @@ Sections:
     Depth 10x:
       data:
         mapping: bin_coverage_at_10x
+      report:
+        quality_metric: true
     Depth 25x:
       data:
         mapping: bin_coverage_at_25x
+      report:
+        quality_metric: true
   Other:
     unmapped: true # this is unique

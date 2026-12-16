@@ -117,7 +117,7 @@ def test_new_schema_mapping_routes_qc_species_fields_to_species():
         (REPOSITORY_ROOT / "input/example/mapping.yaml").read_text(encoding="utf-8")
     )
     provided_species = mapping["Sections"]["Basic"]["Provided Species"]
-    expected_species = mapping["Sections"]["Basic"]["Expected species"]
+    expected_species = mapping["Sections"]["Basic"]["Detected species"]
 
     assert provided_species["data"]["mapping"] == "species"
     assert provided_species["QC"]["mapping"] == [

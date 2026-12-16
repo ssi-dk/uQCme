@@ -20,6 +20,7 @@ app:
     data:
       #file: "./input/example/run_data_new_schema.tsv"
       api_call: "http://127.0.0.1:8000/api/v1/uQCme?project_id=uSymph"
+      api_batches_call: "http://127.0.0.1:8000/api/v1/uQCme/batches"
       api_bearer_token_env: "UQCME_API_TOKEN"
       api_query_params:
         - batchIDs
@@ -48,12 +49,12 @@ app:
           description: Routine QC view with sample identity, QC result, species, and core assembly metrics.
           columns:
             Basic:
-              - Name
+              - SampleName
               - SupplyingLab
               - QC action
               - QC outcome
               - Provided Species
-              - Expected species
+              - Detected species
             QC_metrics:
               - Failed Rules
               - Passed Rules
@@ -62,35 +63,58 @@ app:
               - N50
               - Contigs
               - Depth
-        LabA:
-          description: Placeholder for fbi 
+        FBI:
+          description: FBI QC view covering sample information, read quality, assembly, taxonomy, MLST, AMR and plasmid results.
           columns:
             Basic:
-              - Name
+              - SampleName
               - SupplyingLab
               - QC action
               - QC outcome
-              - Expected species
-              - Expected species support
-            QC_metrics:
+              - Provided Species
+              - Detected species
               - Failed Rules
               - Passed Rules
+            ReadQC:
+              - fastp Total Reads After Filtering
+              - fastp Low Quality Reads
+            Assembly:
+              - Total Length
+              - GC Percent
+              - Contigs
+              - N50
             Taxonomy:
               - Species Summary
               - Species Summary Percent
-              - Top Species Percent
               - Top Species
+              - Top Species Percent
               - Second Species
               - Second Species Percent
               - Unclassified Label
               - Unclassified Percent
-        LabB:
+            MLST:
+              - MLST ST
+              - MLST Alleles
+            AMR:
+              - AMR Coverage
+              - AMR Element Symbol
+              - AMR Identity
+              - AMR Subclass
+            Plasmids:
+              - PFinder Plasmid
+              - PFinder Identity
+              - PFinder Coverage
+            Other:
+              - SeqSampleID
+              - BatchID
+              - RunID
+        Lab?:
           description: Placeholder for rar
           columns:
             Basic:
-              - Name
+              - SampleName
               - SupplyingLab
-              - Expected species
+              - Detected species
               - QC action
               - QC outcome
             QC_metrics:

@@ -1686,6 +1686,39 @@ class QCDashboard:
 
         return metric_entries
 
+
+    def _get_mapped_section_entries(
+        self, sample_data: pd.Series, section_name: str, field_names: List[str]
+    ) -> List[tuple[str, str]]:
+        """Return available values for selected fields in a mapping section."""
+        sections = self.mapping.get("Sections", {})
+        section = sections.get(section_name, {})
+        if not isinstance(section, dict):
+            return []
+
+        entries = []
+        for field_name in field_names:
+            field_config = section.get(field_name, {})
+            if not isinstance(field_config, dict):
+                continue
+
+            data_column = field_config.get("data", {}).get("mapping")
+            if not isinstance(data_column, str) or data_column not in sample_data.index:
+                continue
+
+            value = self._format_sample_metric_value(sample_data.get(data_column))
+            if value is not None:
+                entries.append((field_name, value))
+
+        return entries
+
+    def _format_sample_percentage(self, value: Optional[str]) -> Optional[str]:
+        """Append a percent sign to a mapped percentage value when needed."""
+        if value is None:
+            return None
+        return value if value.endswith("%") else f"{value}%"
+
+
     def _get_qc_action_color(self, action: str) -> str:
         """Get color for QC action based on action type."""
         # Map actions to colors
@@ -2392,6 +2425,7 @@ class QCDashboard:
         return f"{description}; observed {observed_text}"
 
     # Render one sample's existing detail presentation.
+    
     def _render_single_sample_details(
         self,
         filtered_data: pd.DataFrame,
@@ -2402,85 +2436,246 @@ class QCDashboard:
         species_field: Optional[str],
         detected_species_field: Optional[str],
     ):
-        basic_col, metrics_col, rules_col = st.columns(
-            [1, 1, 1],
-            gap="large",
+        """Render one sample using three compact information columns."""
+
+        def show_value(label: str, value):
+            """Display a grey label and bold value on the same line."""
+            if value is None or pd.isna(value) or str(value).strip() == "":
+                return
+
+            st.markdown(
+                f"<span style='color: #A0A0A0;'>"
+                f"{escape(str(label), quote=True)}:</span> "
+                f"**{escape(str(value), quote=True)}**",
+                unsafe_allow_html=True,
+            )
+            
+        # Three equally weighted columns.
+        basic_col, metrics_col, organisms_col = st.columns(
+            3, gap="large"
         )
 
+        # ---------------------------------------------------------
+        # Basic Information
+        # ---------------------------------------------------------
         with basic_col:
             st.subheader("Basic Information")
-            st.write(f"**{id_field}:** {sample_data[id_field]}")
 
-            provided_species = None
-            if species_field and species_field in sample_data:
-                provided_species = sample_data.get(species_field, "N/A")
-                st.write(f"**{species_field}:** {provided_species}")
+            show_value("Sample name", sample_data.get(id_field))
+
+            if species_field and species_field in sample_data.index:
+                show_value(
+                    "Provided species",
+                    sample_data.get(species_field),
+                )
 
             if detected_species_field:
                 detected_species = sample_data.get(detected_species_field)
-                detected_display = (
-                    "—"
-                    if self._is_missing_species_value(detected_species)
-                    else escape(str(detected_species), quote=True)
-                )
-                detected_color = (
-                    "#00AA00"
-                    if self._species_values_match(provided_species, detected_species)
-                    else "#DC143C"
-                )
-                st.markdown(
-                    "**detected species:** "
-                    f"<span style='color: {detected_color}; "
-                    f"font-weight: bold;'>{detected_display}</span>",
-                    unsafe_allow_html=True,
+
+                if self._is_missing_species_value(detected_species):
+                    show_value("Detected species (rMLST)", "—")
+                else:
+                    matches = self._species_values_match(
+                        sample_data.get(species_field)
+                        if species_field else None,
+                        detected_species,
+                    )
+                    detected_color = "#00AA00" if matches else "#DC143C"
+
+                    st.markdown(
+                        f"<span style='color: #A0A0A0;'>"
+                        f"Detected species (rMLST):</span> "
+                        f"<strong style='color: {detected_color};'>"
+                        f"{escape(str(detected_species), quote=True)}</strong>",
+                        unsafe_allow_html=True,
+                    )
+
+            if outcome_field and outcome_field in sample_data.index:
+                show_value(
+                    "QC outcome",
+                    sample_data.get(outcome_field),
                 )
 
-            if outcome_field and outcome_field in sample_data:
-                outcome = sample_data[outcome_field]
-                st.write(f"**{outcome_field}:** {outcome}")
+            if action_field and action_field in sample_data.index:
+                action = sample_data.get(action_field)
 
-            if (
-                action_field
-                and action_field in sample_data
-                and pd.notna(sample_data.get(action_field))
-            ):
-                action = sample_data[action_field]
-                action_color = self._get_qc_action_color(action)
-                escaped_action = escape(str(action), quote=True)
-                st.markdown(
-                    f"**{action_field}:** <span style='color: {action_color}; "
-                    f"font-weight: bold;'>{escaped_action}</span>",
-                    unsafe_allow_html=True,
-                )
+                if action is not None and pd.notna(action):
+                    action_color = self._get_qc_action_color(str(action))
+                    st.markdown(
+                        f"<span style='color: #A0A0A0;'>"
+                        f"QC action:</span> "
+                        f"<strong style='color: {action_color};'>"
+                        f"{escape(str(action), quote=True)}</strong>",
+                        unsafe_allow_html=True,
+                    )
 
+        # ---------------------------------------------------------
+        # Quality Metrics
+        # ---------------------------------------------------------
         with metrics_col:
             st.subheader("Quality Metrics")
+
             metric_entries = self._get_sample_quality_metric_entries(
                 filtered_data, sample_data
             )
 
+            # Provided species is already displayed in Basic Information.
+            metric_entries = [
+                (name, value)
+                for name, value in metric_entries
+                if name.casefold() != "provided species"
+            ]
+
             if metric_entries:
                 for metric_name, metric_value in metric_entries:
-                    st.write(f"**{metric_name}:** {metric_value}")
+                    show_value(metric_name, metric_value)
             else:
-                st.info("No quality metric values available for this sample.")
+                st.caption("No quality metric values available.")
 
-        with rules_col:
-            st.subheader("Failed Rules")
-            failed_rules_val = sample_data.get("failed_rules")
-            if (
-                failed_rules_val
-                and pd.notna(failed_rules_val)
-                and isinstance(failed_rules_val, str)
+        # ---------------------------------------------------------
+        # Detected Organisms (Bracken)
+        # ---------------------------------------------------------
+        with organisms_col:
+            st.subheader("Detected Organisms (Bracken)")
+
+            bracken = dict(
+                self._get_mapped_section_entries(
+                    sample_data,
+                    "Taxonomy",
+                    [
+                        "Top Species",
+                        "Top Species Percent",
+                        "Second Species",
+                        "Second Species Percent",
+                        "Unclassified Percent",
+                    ],
+                )
+            )
+
+            organism_rows = [
+                (
+                    bracken.get("Top Species"),
+                    bracken.get("Top Species Percent"),
+                ),
+                (
+                    bracken.get("Second Species"),
+                    bracken.get("Second Species Percent"),
+                ),
+                (
+                    "Unclassified",
+                    bracken.get("Unclassified Percent"),
+                ),
+            ]
+
+            has_organisms = False
+
+            for organism, percentage in organism_rows:
+                if not organism:
+                    continue
+
+                has_organisms = True
+
+                organism_col, percentage_col = st.columns(
+                    [3, 1], gap="small"
+                )
+
+                organism_col.write(
+                    escape(str(organism), quote=True)
+                )
+
+                formatted_percentage = self._format_sample_percentage(
+                    percentage
+                )
+                if formatted_percentage:
+                    percentage_col.markdown(
+                        f"<div style='text-align: right; "
+                        f"font-weight: 600;'>"
+                        f"{escape(formatted_percentage, quote=True)}"
+                        "</div>",
+                        unsafe_allow_html=True,
+                    )
+
+            if not has_organisms:
+                st.caption("No Bracken results available.")
+
+        # ---------------------------------------------------------
+        # Failed Rules - full width below the three columns
+        # ---------------------------------------------------------
+        st.subheader("Failed Rules")
+
+        failed_rules_val = sample_data.get("failed_rules")
+
+        if isinstance(failed_rules_val, str):
+            failed_rules = [
+                rule.strip()
+                for rule in failed_rules_val.split(",")
+                if rule.strip()
+            ]
+        else:
+            failed_rules = []
+
+        if failed_rules:
+            for rule_id in failed_rules:
+                description = self._format_failed_rule(
+                    rule_id, sample_data
+                )
+                st.write(f"❌ {description}")
+        else:
+            st.caption("No failed rules")
+
+        # ---------------------------------------------------------
+        # Additional Analysis Results - collapsed by default
+        # ---------------------------------------------------------
+        analysis_groups = {
+            "MLST": self._get_mapped_section_entries(
+                sample_data,
+                "MLST",
+                ["MLST Species", "MLST ST", "MLST Alleles"],
+            ),
+            "Plasmids": self._get_mapped_section_entries(
+                sample_data,
+                "Plasmids",
+                [
+                    "PFinder Database",
+                    "PFinder Plasmid",
+                    "PFinder Identity",
+                    "PFinder Coverage",
+                    "PFinder Contig",
+                    "pMLST Plasmids",
+                    "pMLST Summary",
+                ],
+            ),
+            "AMR": self._get_mapped_section_entries(
+                sample_data,
+                "AMR",
+                [
+                    "AMR Element Symbol",
+                    "AMR Subclass",
+                    "AMR Identity",
+                    "AMR Coverage",
+                ],
+            ),
+        }
+
+        if any(analysis_groups.values()):
+            with st.expander(
+                "MLST / PlasmidFinder / AMRFinderPlus (click to show)"
             ):
-                failed_rules = [
-                    rule.strip() for rule in failed_rules_val.split(",") if rule.strip()
-                ]
-                for rule_id in failed_rules:
-                    description = self._format_failed_rule(rule_id, sample_data)
-                    st.write(f"❌ {description}")
-            else:
-                st.write("✅ No failed rules")
+                result_columns = st.columns(3, gap="medium")
+
+                for column, (group_name, entries) in zip(
+                    result_columns, analysis_groups.items()
+                ):
+                    if not entries:
+                        continue
+
+                    with column:
+                        st.markdown(f"**{group_name}**")
+
+                        for field_name, value in entries:
+                            st.write(f"**{field_name}:** {value}")
+
+
 
     def render_sample_details_tab(self, filtered_data: pd.DataFrame):
         """Render detailed sample information."""

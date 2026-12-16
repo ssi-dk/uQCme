@@ -23,7 +23,12 @@ import requests
 import streamlit as st
 from streamlit.web import cli as stcli
 
-from uQCme.app.batch_view import BATCH_KEY, select_loaded_batch
+from uQCme.app.batch_view import (
+    BATCH_KEY,
+    batch_url,
+    render_api_batches,
+    select_loaded_batch,
+)
 from uQCme.app.plot import (
     QCPlotter,
     build_quality_metric_catalog,
@@ -33,6 +38,7 @@ from uQCme.app.styling import SpeciesSupportStyling
 from uQCme.core.config import (
     APIDataSource,
     AppConfig,
+    DashboardDataInput,
     DataSource,
     RawDataInput,
     SampleApiAction,
@@ -57,6 +63,8 @@ from uQCme.core.species import SpeciesResolver, normalize_species
 
 # Main class for the QC dashboard application.
 class QCDashboard:
+    batch_catalogue: APIDataSource | None = None
+
     # Initialize the dashboard with configuration.
     def __init__(self, config_path: str | None):
         self.config_path = config_path
@@ -114,6 +122,7 @@ class QCDashboard:
     # Validate the configured data section and forward the configured browser
     # query parameters to an API source.
     def resolve_data_source(self, raw: RawDataInput) -> DataSource:
+        self.batch_catalogue = None
         source = to_data_source(raw)
         if isinstance(source, APIDataSource) and source.forwarded_query_params:
             source = replace(
@@ -122,6 +131,25 @@ class QCDashboard:
                     source.url, source.forwarded_query_params
                 ),
             )
+        if (
+            isinstance(source, APIDataSource)
+            and isinstance(raw, DashboardDataInput)
+            and raw.api_batches_call
+            and not self.report_mode
+        ):
+            self.batch_catalogue = replace(source, url=raw.api_batches_call)
+            browser_key = next(
+                (
+                    key
+                    for key, value in source.forwarded_query_params.items()
+                    if value == "batchIDs"
+                ),
+                "batchIDs",
+            )
+            requested = st.query_params.get(browser_key)
+            source = replace(source, url=batch_url(source.url, requested))
+            self.batch_browser_key = browser_key
+            self.batch_origin = source.url
         return source
 
     # Load data, capturing raw API results when debug mode is enabled.
@@ -814,9 +842,12 @@ class QCDashboard:
         if self.report_mode:
             return self.apply_report_filters(self.data)
 
-        if st.session_state.get("filters_reset"):
-            st.session_state.pop(BATCH_KEY, None)
-        batch_data, batch_selector_visible = select_loaded_batch(self.data)
+        if self.batch_catalogue is not None:
+            batch_data, batch_selector_visible = self.data, True
+        else:
+            if st.session_state.get("filters_reset"):
+                st.session_state.pop(BATCH_KEY, None)
+            batch_data, batch_selector_visible = select_loaded_batch(self.data)
         summary_container = st.sidebar.container()
         st.sidebar.header("🔍 Filters")
 
@@ -2632,6 +2663,14 @@ class QCDashboard:
         if not self.report_mode:
             with st.sidebar:
                 st.subheader("📁 Data Source")
+
+                if self.batch_catalogue is not None:
+                    render_api_batches(
+                        self.batch_catalogue,
+                        self.batch_origin,
+                        self.batch_browser_key,
+                        self.data,
+                    )
 
                 # Get source description
                 source_desc = "Unknown"

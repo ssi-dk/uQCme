@@ -74,3 +74,133 @@ def test_stale_batch_is_cleared(monkeypatch):
     selected, visible = batch_view.select_loaded_batch(rows)
     assert selected is rows and visible
     assert not state
+
+
+# Exercise typed dashboard inputs and query handling without running the dashboard.
+def test_dashboard_batch_source(monkeypatch):
+    from uQCme.app import main
+    from uQCme.core.config import AppInput
+
+    raw = AppInput.model_validate(
+        {
+            "data": {
+                "api_call": "https://example.invalid/table?batchIDs=old&keep=yes",
+                "api_batches_call": "https://example.invalid/list",
+                "api_query_params": {"pick": "batchIDs", "page": "page"},
+                "api_bearer_token_env": "DEMO_TOKEN",
+                "api_headers": {"X-Project-Id": "demo"},
+            },
+            "mapping": "a",
+            "qc_rules": "b",
+            "qc_tests": "c",
+        }
+    ).data
+    monkeypatch.setenv("DEMO_TOKEN", "fake")
+    params = {"pick": "A & B", "page": "2"}
+    monkeypatch.setattr(
+        main,
+        "st",
+        SimpleNamespace(
+            query_params=type("Query", (dict,), {"to_dict": dict.copy})(params)
+        ),
+    )
+    view = main.QCDashboard.__new__(main.QCDashboard)
+    view.report_mode = False
+    source = view.resolve_data_source(raw)
+    assert (
+        source.url == "https://example.invalid/table?page=2&keep=yes&batchIDs=A+%26+B"
+    )
+    assert view.batch_browser_key == "pick"
+    assert view.batch_catalogue.url == raw.api_batches_call
+    assert view.batch_catalogue.headers == raw.api_headers
+    assert view.batch_catalogue.bearer_token == "fake"
+    main.st.query_params.clear()
+    assert view.resolve_data_source(raw).url == "https://example.invalid/table?keep=yes"
+    view.report_mode = True
+    assert view.resolve_data_source(raw).url == raw.api_call
+    assert view.batch_catalogue is None
+
+
+# Simulate a shared link, two selections and a return to the service default.
+def test_api_dropdown(monkeypatch):
+    fetch = Mock(return_value=pd.DataFrame({"BatchID": ["A", "B"], "Samples": [3, 4]}))
+    monkeypatch.setattr(batch_view, "load_data_from_api", fetch)
+    batch_view.batch_labels.clear()
+    view = AppTest.from_string("""
+import pandas as pd
+import streamlit as st
+from uQCme.app.batch_view import render_api_batches, batch_url
+from uQCme.core.config import APIDataSource
+url = "https://example.invalid/table?keep=1&keep=2&batchIDs=old"
+catalogue = APIDataSource("https://example.invalid/list", bearer_token="fake", headers={"X-Test":"demo"})
+render_api_batches(catalogue, url, "batchIDs", pd.DataFrame({"BatchID":["B","B"]}))
+st.text(batch_url(url, st.query_params.get("batchIDs")))
+""")
+    view.query_params.update({"batchIDs": "older", "keep": "ok"})
+    view.run()
+    assert not view.exception
+    assert view.selectbox[0].value == "older"
+    assert view.selectbox[0].options == [
+        "Latest batch (automatic)",
+        "A (3 samples)",
+        "B (4 samples)",
+        "older (selected)",
+    ]
+    view.selectbox[0].select("A").run()
+    assert view.text[0].value.endswith("?keep=1&keep=2&batchIDs=A")
+    view.selectbox[0].select("B").run()
+    assert view.text[0].value.endswith("&batchIDs=B")
+    view.selectbox[0].select("latest").run()
+    assert view.text[0].value.endswith("?keep=1&keep=2")
+    assert view.selectbox[0].options[0] == "Latest batch (B)"
+    assert "batchIDs" not in view.query_params and "keep" in view.query_params
+    view.selectbox[0].select("A").run()
+    assert view.selectbox[0].options[0] == "Latest batch (B)"
+    fetch.assert_called_once_with(
+        "https://example.invalid/list",
+        bearer_token="fake",
+        custom_headers={"X-Test": "demo"},
+    )
+
+
+# Reject unrelated origins and avoid displaying credentials from transport errors.
+@pytest.mark.parametrize("host", ["other.invalid", "example.invalid"])
+def test_failed_catalogue(monkeypatch, host):
+    from uQCme.core.config import APIDataSource
+    from uQCme.core.exceptions import DataLoadError
+
+    stub = SimpleNamespace(
+        sidebar=Mock(), session_state={}, query_params={"batchIDs": "archive"}
+    )
+    monkeypatch.setattr(batch_view, "st", stub)
+    fetch = Mock(side_effect=DataLoadError("private"))
+    monkeypatch.setattr(batch_view, "load_data_from_api", fetch)
+    batch_view.render_api_batches(
+        APIDataSource(f"https://{host}/failed"),
+        "https://example.invalid/table",
+        "batchIDs",
+        pd.DataFrame(),
+    )
+    assert fetch.call_count == int(host == "example.invalid")
+    stub.sidebar.warning.assert_called_once_with(
+        "Could not load the recent batch list."
+    )
+    assert stub.sidebar.selectbox.call_args.kwargs["options"] == ["latest", "archive"]
+
+
+# Empty catalogues are valid, but malformed entries cannot become picker options.
+def test_catalogue_shape(monkeypatch):
+    fetch = Mock(
+        side_effect=[
+            pd.DataFrame(),
+            pd.DataFrame({"BatchID": ["A"]}),
+            pd.DataFrame({"BatchID": [None], "Samples": [3]}),
+        ]
+    )
+    monkeypatch.setattr(batch_view, "load_data_from_api", fetch)
+    batch_view.batch_labels.clear()
+    url = "https://example.invalid/empty"
+    assert batch_view.batch_labels(url, None, {}) == {}
+    for token in ("mock1", "mock2"):
+        with pytest.raises(ValueError):
+            batch_view.batch_labels(url, token, {})

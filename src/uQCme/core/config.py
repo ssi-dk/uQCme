@@ -184,8 +184,13 @@ class AppServer(BaseModel):
     port: int = 8501
 
 
+# Only interactive dashboards can opt into browsing a recent batch catalogue.
+class DashboardDataInput(RawDataInput):
+    api_batches_call: str | None = None
+
+
 class AppInput(BaseModel):
-    data: RawDataInput
+    data: DashboardDataInput | RawDataInput
     mapping: NonEmptyPath
     qc_rules: NonEmptyPath
     qc_tests: NonEmptyPath

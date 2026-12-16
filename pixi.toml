@@ -43,6 +43,3 @@ test-packaging = "pytest -m standalone tests/test_python_standalone_packaging.py
 test-dashboard-smoke = "pytest -m dashboard_smoke tests/unit/test_dashboard_smoke.py"
 build-standalone = "python scripts/build_python_standalone_bundle.py --download-python --profile all"
 build-standalone-local = "python scripts/build_python_standalone_bundle.py --python-bin .pixi/envs/default/bin/python --profile all"
-build-standalone-cli = "python scripts/build_python_standalone_bundle.py --download-python --profile cli"
-build-standalone-dashboard = "python scripts/build_python_standalone_bundle.py --download-python --profile dashboard"
-test-packaging-all = "python -m pytest --noconftest --strict-markers tests/test_python_standalone_packaging.py tests/test_bundle_identity.py tests/test_pip_security.py"

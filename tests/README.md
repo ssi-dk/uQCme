@@ -2,13 +2,6 @@
 
 This directory contains the comprehensive test suite for uQCme, organized according to Python testing best practices.
 
-## Development branch test selections
-
-- `pixi run --locked test` runs the software checks for packaging, build identity, transport and the dashboard command parser.
-- `pixi run --locked test-conditional` selects the remaining modules.
-- `pixi run --locked test-all` selects the whole suite.
-- Append `--list` to any of these commands to inspect the selection.
-
 ## Directory Structure
 
 ```

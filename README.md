@@ -403,7 +403,11 @@ To run tests:
 pixi run --locked pytest
 ```
 
-Run `pixi run --locked test-packaging-all` for the isolated packaging checks.
+On this branch, `pixi run --locked test` runs the isolated software checks
+for packaging, pip security, identity, TLS and the dashboard command parser.
+Use `test-conditional` for the remaining modules or `test-all` for both groups.
+Append `--list` to inspect a selection. The standalone builder also accepts
+`--profile cli` and `--profile dashboard` instead of `--profile all`.
 
 The CLI and dashboard accept `--version` and `--diagnostics`. Diagnostics report
 software identity and allowlisted deployment metadata. They do not read

@@ -332,8 +332,16 @@ release artifacts on Linux so the embedded Python runtime matches the target
 host.
 
 ```bash
-pixi run build-standalone
+pixi run --locked build-standalone
 ```
+
+The builder selects the locked packages for the target platform and Python
+version and verifies their hashes. Run `pixi run --locked test-packaging`
+to check packaging without building an archive.
+
+Both entry points accept `--version` and `--diagnostics`. Diagnostics report
+software identity and allowlisted deployment metadata. They do not read
+configuration contents or report a configuration fingerprint.
 
 The build writes both profiles:
 
@@ -343,11 +351,13 @@ packaging/dist/uqcme-dashboard-standalone.tar.gz
 ```
 
 The CLI bundle exposes `uqcme`. The dashboard bundle exposes `uqcme`,
-`uqcme-dashboard`, and `uqcme-dashboard-smoke`. Release builds publish:
+`uqcme-dashboard`, and `uqcme-dashboard-smoke`. Release builds publish these archives and a SHA-256 checksum for each archive:
 
 ```text
 uqcme-cli-standalone-linux-x86_64.tar.gz
 uqcme-dashboard-standalone-linux-x86_64.tar.gz
+uqcme-cli-standalone-linux-aarch64.tar.gz
+uqcme-dashboard-standalone-linux-aarch64.tar.gz
 ```
 
 Use the smoke command to validate a dashboard runtime:
@@ -382,13 +392,13 @@ This project uses [pixi](https://prefix.dev/) for dependency management and deve
 To set up the development environment:
 
 ```bash
-pixi install
+pixi install --locked
 ```
 
 To run tests:
 
 ```bash
-pixi run pytest
+pixi run --locked pytest
 ```
 
 ### Project Structure

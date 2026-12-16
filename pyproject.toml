@@ -24,6 +24,7 @@ classifiers = [
 ]
 # Core dependencies (shared logic)
 dependencies = [
+    "certifi>=2026.10.19",
     "pandas>=2.0.0,<3",
     "PyYAML>=6.0",
     "pydantic>=2.0.0",
@@ -46,6 +47,7 @@ all = [
     "plotly>=5.15.0",
     "openpyxl>=3.0.0",
 ]
+
 # Development dependencies
 dev = [
     "streamlit>=1.28.0",
@@ -78,7 +80,29 @@ include = [
 ]
 
 [tool.pytest.ini_options]
+pythonpath = ["src", "."]
+testpaths = ["tests"]
 markers = [
     "standalone: standalone packaging tests and bundle checks",
     "dashboard_smoke: dashboard process startup and HTTP smoke tests",
 ]
+
+# Ruff's default rule set changes between minor versions, so require the
+# range the Pixi dev feature pins and update both together.
+[tool.ruff]
+required-version = ">=0.17,<0.18"
+target-version = "py312"
+
+# Existing findings that need more than a mechanical fix. Listed per file so
+# new code is still checked; remove an entry once its file is cleaned up.
+[tool.ruff.lint.per-file-ignores]
+# The package name is public API; renaming it would break every import.
+"src/uQCme/**/__init__.py" = ["N999"]
+# Catch-all handlers (BLE001) and silently ignored errors (S110). Narrowing
+# each one means deciding which errors to handle there.
+"scripts/build_python_standalone_bundle.py" = ["BLE001"]
+"src/uQCme/app/main.py" = ["BLE001", "S110"]
+"src/uQCme/app/report_export.py" = ["BLE001", "S110"]
+"src/uQCme/cli/main.py" = ["BLE001"]
+"src/uQCme/core/engine.py" = ["BLE001"]
+"src/uQCme/core/loader.py" = ["BLE001"]

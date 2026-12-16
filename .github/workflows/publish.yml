@@ -10,6 +10,7 @@ env:
 
 jobs:
   github-artifacts:
+    if: github.event_name == 'workflow_dispatch' || (github.event.release.prerelease == false && startsWith(github.ref, 'refs/tags/v'))
     name: Build and publish artifacts (GitHub + PyPI)
     runs-on: ubuntu-latest
     environment:
@@ -29,7 +30,7 @@ jobs:
 
       - name: Install build dependencies
         run: |
-          python -m pip install --upgrade pip
+          python -c "from scripts.build_python_standalone_bundle import ensure_pip; import sys; ensure_pip(sys.executable)"
           pip install build twine
 
       - name: Build package

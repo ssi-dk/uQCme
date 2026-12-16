@@ -17,7 +17,9 @@ def test_exported_source_identity(tmp_path, monkeypatch, profile):
     target = tmp_path / "site-packages"
     package = target / "uQCme"
     monkeypatch.setattr(builder, "run", lambda command: package.mkdir())
-    builder.install_application("python", target, profile, None)
+    requirements = tmp_path / f"{profile}.txt"
+    requirements.touch()
+    builder.install_application("python", target, requirements, None)
     data = json.loads((package / "_build_info.json").read_text())
     assert set(data) == {"revision", "dirty", "built_at"}
     assert data["revision"] == "a" * 40

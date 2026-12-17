@@ -4,7 +4,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 from .exceptions import ConfigError
 
@@ -235,8 +242,25 @@ class ColumnPresetConfig(BaseModel):
     presets: dict[str, Any] = Field(default_factory=dict)
 
 
+# Ordered groups contain existing table columns, addressed by source name.
 class SampleDetailsConfig(BaseModel):
     index_columns: list[str] | None = None
+    side_panel: dict[str, list[str]] = Field(default_factory=dict)
+    additional_groups: dict[str, list[str]] | None = None
+
+    # A configured column belongs in a single extra panel.
+    @model_validator(mode="after")
+    def validate_groups(self):
+        seen = set()
+        for groups in (self.side_panel, self.additional_groups or {}):
+            for heading, columns in groups.items():
+                if not heading.strip() or not columns:
+                    raise ValueError("Detail groups require a heading and columns")
+                for name in columns:
+                    if not name.strip() or name in seen:
+                        raise ValueError("Detail columns must be nonblank and unique")
+                    seen.add(name)
+        return self
 
 
 # Figure keys are stable across changes to dashboard headings.
@@ -253,27 +277,53 @@ DISTRIBUTION_LABELS = {
 OVERVIEW_LABELS = SUMMARY_LABELS | DISTRIBUTION_LABELS
 
 
+# Optional display-only charts use columns already available to the table.
+class TableChartConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    kind: Literal["summary", "stacked", "box"]
+    column: str = Field(min_length=1)
+    group_by: str | None = Field(default=None, min_length=1)
+
+    # A stacked comparison needs a second categorical axis.
+    @model_validator(mode="after")
+    def validate_grouping(self):
+        if self.kind == "stacked" and self.group_by is None:
+            raise ValueError("Stacked charts require group_by")
+        if self.kind == "summary" and self.group_by is not None:
+            raise ValueError("Use a stacked chart for grouped summaries")
+        if self.column == self.group_by:
+            raise ValueError("Use distinct chart and grouping columns")
+        return self
+
+
+# Built-in and configured charts share the same ordering and heading controls.
 class OverviewConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     charts: Literal["all"] | list[str] = "all"
     labels: dict[str, str] = Field(default_factory=dict)
+    figures: dict[str, TableChartConfig] = Field(default_factory=dict)
 
     # Reject typos and repeated widget keys before rendering.
-    @field_validator("charts", "labels")
-    @classmethod
-    def validate_chart_options(cls, value):
-        if value == "all":
-            return value
-        unknown = set(value).difference(OVERVIEW_LABELS)
+    @model_validator(mode="after")
+    def validate_chart_options(self):
+        for key in self.figures:
+            if key in OVERVIEW_LABELS or not re.fullmatch(
+                r"[a-zA-Z][a-zA-Z0-9_-]*", key
+            ):
+                raise ValueError(f"Invalid or reserved overview chart ID: {key}")
+        selected = [] if self.charts == "all" else self.charts
+        unknown = (
+            (set(selected) | set(self.labels))
+            - OVERVIEW_LABELS.keys()
+            - self.figures.keys()
+        )
         if unknown:
             raise ValueError(f"Unknown overview chart IDs: {sorted(unknown)}")
-        if isinstance(value, list) and len(set(value)) != len(value):
+        if len(set(selected)) != len(selected):
             raise ValueError("Overview chart IDs must be unique")
-        if isinstance(value, dict) and any(
-            not label.strip() for label in value.values()
-        ):
+        if any(not label.strip() for label in self.labels.values()):
             raise ValueError("Overview labels must not be blank")
-        return value
+        return self
 
 
 class DashboardConfig(BaseModel):

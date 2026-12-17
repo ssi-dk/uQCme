@@ -384,6 +384,63 @@ Detailed log of rule evaluation issues:
 - Priority-based color coding of QC outcomes
 - Summary statistics and sample counts
 
+### Run selection — accepted design exception
+
+The dashboard normally displays a table supplied by its data source. Choosing
+another run crosses that boundary because it changes the API request that
+loads the table. We accept this small exception so users can browse runs in
+the same dashboard, share a link to a selection and return to the latest run
+without leaving the page. The API remains responsible for finding runs and
+deciding which one is latest.
+
+The optional `app.input.data.api_batches_call` names a same-origin catalogue
+for an API source. This adapter assumes `BatchID` and `Samples` in the catalogue
+and a `batchIDs` request parameter. Selecting latest omits that parameter.
+The dashboard clears row selections and filters on a switch and keeps column
+preferences. Without the catalogue, the local picker only filters batches
+already present in the table. Report mode skips the picker.
+
+### Overview and detail layout
+
+Keep deployment-specific chart choices, section names and column lists in
+the deployment configuration. The following example uses fictional inventory
+fields to illustrate the display options.
+
+```yaml
+app:
+  dashboard:
+    overview:
+      charts: [stock, locations, sizes]
+      labels:
+        stock: "Stock status"
+        locations: "Status by site"
+        sizes: "Package length"
+      figures:
+        stock: {kind: summary, column: state}
+        locations: {kind: stacked, column: state, group_by: site}
+        sizes: {kind: box, column: length, group_by: site}
+    sample_details:
+      side_panel:
+        Location: [site, shelf]
+      additional_groups:
+        Packaging: [length, width]
+        Notes: [note]
+```
+
+Set `charts: all` or omit it to show every available built-in and configured
+chart. A list sets the exact display order across two columns. An empty list
+disables the charts. Built-in IDs are `outcome_pie`, `species_bar`, `failed_rules`,
+`metric_dist`, `metric_box` and `correlation`. Give each extra figure its own
+ID. A summary shows one stacked bar, a stacked chart splits bars by group,
+and a box plot shows numeric values with optional grouping.
+
+Use source column names in figures and detail groups. Explicit groups are
+independent of the current preview preset. Hidden or missing fields are
+skipped. A side panel adds a third column only when it has fields to show.
+Additional groups appear below the full-width rule summary in a collapsed
+panel. Omit `additional_groups` to follow the preview selection or set it to
+`{}` to hide the panel.
+
 ### Sample Details
 
 - Config-driven navigation index of filtered samples

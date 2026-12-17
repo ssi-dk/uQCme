@@ -35,6 +35,7 @@ from uQCme.app.plot import (
     get_plottable_quality_metric_columns,
 )
 from uQCme.app.styling import SpeciesSupportStyling
+from uQCme.app.table_views import resolve_groups, table_figure
 from uQCme.core.config import (
     DISTRIBUTION_LABELS,
     OVERVIEW_LABELS,
@@ -1842,14 +1843,36 @@ class QCDashboard:
         if not overview.charts:
             st.caption("No overview charts selected.")
             return
-        labels = OVERVIEW_LABELS | overview.labels
-        metric_catalog = self.get_quality_metric_catalog(filtered_data)
-        plottable_metrics = get_plottable_quality_metric_columns(metric_catalog)
-
-        # Use the plotter to create overview charts
-        overview_plots = self.plotter.create_quality_overview_dashboard(
-            filtered_data, metrics=plottable_metrics
+        labels = (
+            OVERVIEW_LABELS
+            | {
+                key: key.replace("_", " ").replace("-", " ").title()
+                for key in overview.figures
+            }
+            | overview.labels
         )
+        selected = labels if overview.charts == "all" else overview.charts
+        overview_plots = {}
+        if any(key in OVERVIEW_LABELS for key in selected):
+            metric_catalog = self.get_quality_metric_catalog(filtered_data)
+            plottable_metrics = get_plottable_quality_metric_columns(metric_catalog)
+            overview_plots = self.plotter.create_quality_overview_dashboard(
+                filtered_data, metrics=plottable_metrics
+            )
+        if overview.figures:
+            sections = self.get_selectable_columns_by_section(
+                self.get_columns_by_section(filtered_data)
+            )
+            field_labels = {
+                field["column"]: field["field_name"]
+                for fields in sections.values()
+                for field in fields
+            }
+            for key, spec in overview.figures.items():
+                if key in selected:
+                    overview_plots[key] = table_figure(
+                        filtered_data, spec, field_labels
+                    )
 
         # Keep each row compact when the plotter omits an optional figure.
         def render_rows(keys):
@@ -1864,7 +1887,6 @@ class QCDashboard:
                             overview_plots[key], f"overview_{key}", labels[key]
                         )
 
-        selected = labels if overview.charts == "all" else overview.charts
         if not any(overview_plots.get(key) is not None for key in selected):
             st.caption("No selected charts are available for this view.")
             return
@@ -1873,11 +1895,19 @@ class QCDashboard:
         if overview.charts != "all":
             render_rows(overview.charts)
             return
-        render_rows(SUMMARY_LABELS)
-        if any(overview_plots.get(key) is not None for key in DISTRIBUTION_LABELS):
+        summaries = [
+            *SUMMARY_LABELS,
+            *(key for key, spec in overview.figures.items() if spec.kind != "box"),
+        ]
+        distributions = [
+            *DISTRIBUTION_LABELS,
+            *(key for key, spec in overview.figures.items() if spec.kind == "box"),
+        ]
+        render_rows(summaries)
+        if any(overview_plots.get(key) is not None for key in distributions):
             st.divider()
             st.subheader("QC Metric Distributions")
-            render_rows(DISTRIBUTION_LABELS)
+            render_rows(distributions)
 
     # Render quality metrics visualizations.
     def render_quality_metrics_tab(self, filtered_data: pd.DataFrame):
@@ -2041,8 +2071,10 @@ class QCDashboard:
         action_field: str | None,
         species_field: str | None,
         detected_species_field: str | None,
+        side_panel: dict | None = None,
     ):
-        basic_col, metrics_col = st.columns(2, gap="large")
+        columns = st.columns(3 if side_panel else 2, gap="large")
+        basic_col, metrics_col = columns[:2]
 
         with basic_col:
             st.subheader("Basic Information")
@@ -2108,6 +2140,15 @@ class QCDashboard:
             else:
                 st.info("No quality metric values available for this sample.")
 
+        if side_panel:
+            with columns[2]:
+                for heading, fields in side_panel.items():
+                    st.subheader(heading)
+                    for field in fields:
+                        self.render_detail_value(
+                            field["field_name"], sample_data[field["column"]]
+                        )
+
         st.subheader("Failed Rules")
         failed_rules_val = sample_data.get("failed_rules")
         if (
@@ -2124,7 +2165,7 @@ class QCDashboard:
         else:
             st.write("✅ No failed rules")
 
-    # Show only extra fields already visible in Data Preview, grouped by section.
+    # Keep optional groups collapsed below the full-width summary.
     def render_extra_fields(self, sample_data, groups):
         if not groups:
             return
@@ -2138,24 +2179,39 @@ class QCDashboard:
                             field["field_name"], sample_data[field["column"]]
                         )
 
-    # Resolve the current preset once for the entire view, excluding fields already shown.
-    def extra_detail_groups(self, data, displayed):
+    # Resolve both detail panels once, independently of row count.
+    def detail_panels(self, data, displayed):
+        options = self.app_config.dashboard.sample_details
         visible = set(st.session_state.get("data_preview_visible_columns", []))
-        if not visible:
-            return {}
-        visible.difference_update(displayed)
-        visible.difference_update(
-            entry.data_column for entry in self.get_quality_metric_catalog(data)
-        )
+        if not options.side_panel and not options.additional_groups and not visible:
+            return {}, {}
         sections = self.get_selectable_columns_by_section(
             self.get_columns_by_section(data)
         )
+        fields = {
+            field["column"]: field
+            for group in sections.values()
+            for field in group
+            if field["column"] not in displayed
+        }
+        side = resolve_groups(options.side_panel, fields)
+        if options.additional_groups is not None:
+            return side, resolve_groups(options.additional_groups, fields)
+
+        # The default expander follows the active preset without repeating panels.
+        visible.intersection_update(fields)
+        visible.difference_update(
+            field["column"] for group in side.values() for field in group
+        )
+        visible.difference_update(
+            entry.data_column for entry in self.get_quality_metric_catalog(data)
+        )
         groups = {}
-        for name, fields in sections.items():
-            selected = [field for field in fields if field["column"] in visible]
+        for name, entries in sections.items():
+            selected = [field for field in entries if field["column"] in visible]
             if selected:
                 groups[name] = selected
-        return groups
+        return side, groups
 
     # Render detailed sample information.
     def render_sample_details_tab(self, filtered_data: pd.DataFrame):
@@ -2238,7 +2294,7 @@ class QCDashboard:
         )
         st.markdown(navigation_html, unsafe_allow_html=True)
 
-        groups = self.extra_detail_groups(
+        side_panel, groups = self.detail_panels(
             filtered_data,
             {
                 id_field,
@@ -2260,6 +2316,7 @@ class QCDashboard:
                 action_field,
                 species_field,
                 detected_species_field,
+                side_panel,
             )
             self.render_extra_fields(sample_data, groups)
             st.markdown("[Back to sample index](#sample-index)")
